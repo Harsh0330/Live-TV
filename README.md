@@ -33,7 +33,7 @@ Features and playback availability depend on the browser, device, and third-part
 npm start
 ```
 
-Open [http://localhost:4173](http://localhost:4173). The server also prints a local-network address when one is available. Keep the process running while using the app.
+Open the address printed by the server (normally [http://localhost:4173](http://localhost:4173)). If that port is already in use, the server automatically tries the next port and prints its new address. Keep the process running while using the app.
 
 The port can be changed with `PORT`:
 

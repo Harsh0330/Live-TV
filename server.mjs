@@ -27,7 +27,7 @@ const BUNDLED_CACHE_DIR = path.join(__dirname, 'cache');
 const CACHE_DIR = process.env.VERCEL
   ? path.join(os.tmpdir(), 'iptv-fast-player-cache')
   : BUNDLED_CACHE_DIR;
-const PORT = Number(process.env.PORT || 4173);
+let PORT = Number(process.env.PORT || 4173);
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const DEAD_SERVER_TTL_MS = 3 * 60 * 1000; // 3 minutes
 
@@ -1445,7 +1445,21 @@ export default handler;
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const server = http.createServer(handler);
-  server.listen(PORT, '0.0.0.0', () => {
+  let listenPort = PORT;
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE' && listenPort < 65535) {
+      const previousPort = listenPort;
+      listenPort++;
+      console.warn(`Port ${previousPort} is already in use; trying port ${listenPort}.`);
+      server.listen(listenPort, '0.0.0.0');
+      return;
+    }
+
+    console.error(`Failed to start server on port ${listenPort}:`, err);
+    process.exitCode = 1;
+  });
+  server.on('listening', () => {
+    PORT = server.address().port;
     const lanIp = getLanIp();
     console.log(`IPTV Fast Player running at http://127.0.0.1:${PORT} (LAN: http://${lanIp}:${PORT})`);
     loadAllData(false).then(() => {
@@ -1453,4 +1467,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       loadEpgInBackground();
     });
   });
+  server.listen(listenPort, '0.0.0.0');
 }
