@@ -1,6 +1,6 @@
 const state = {
   meta: null,
-  selectedCountries: new Set(['IN']),
+  selectedCountries: new Set(),
   selectedGroups: new Set(),
   searchChips: [],
   hasLogoOnly: false,
@@ -37,6 +37,10 @@ const els = {
   searchChips: document.getElementById('searchChips'),
   searchSuggestions: document.getElementById('searchSuggestions'),
   clearSearchBtn: document.getElementById('clearSearchBtn'),
+  popularCountries: document.getElementById('popularCountries'),
+  countrySearchInput: document.getElementById('countrySearchInput'),
+  countryList: document.getElementById('countryList'),
+  clearCountriesBtn: document.getElementById('clearCountriesBtn'),
   groupList: document.getElementById('groupList'),
   clearGroupsBtn: document.getElementById('clearGroupsBtn'),
   favoritesOnlyCheckbox: document.getElementById('favoritesOnlyCheckbox'),
@@ -497,6 +501,11 @@ function playServerAt(ch, serverIdx, sessionId, probeLatencyMs = null, zapOnFail
   const advanceOrFail = () => {
     if (handledFailure || sessionId !== state.playSessionId) return;
     handledFailure = true;
+    fetch('/api/report-dead', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: srv.url }),
+    }).catch(() => {});
     destroyMainHls();
     if (idx + 1 < servers.length) {
       playServerAt(ch, idx + 1, sessionId, null, zapOnFail, mirrorAttempted);
@@ -513,6 +522,11 @@ function playServerAt(ch, serverIdx, sessionId, probeLatencyMs = null, zapOnFail
     }
     setPlayerOverlay('');
     state.healthMap[ch.id] = { live: true, latencyMs: probeLatencyMs || 200 };
+    fetch('/api/report-ok', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: srv.url, latencyMs: probeLatencyMs || 200 }),
+    }).catch(() => {});
     updateStreamStats();
   };
 
@@ -549,7 +563,7 @@ function playServerAt(ch, serverIdx, sessionId, probeLatencyMs = null, zapOnFail
     );
   };
 
-  const initialMode = effectiveMode === 'auto' ? 'direct' : effectiveMode;
+  const initialMode = effectiveMode;
   startPlayback(initialMode);
 }
 
@@ -559,7 +573,7 @@ function showTvOsd(ch) {
   els.tvOsd.innerHTML = `
     ${ch.logo ? `<img src="${escapeHtml(logoProxyUrl(ch.logo))}" alt="" onerror="this.remove()" />` : ''}
     <div>
-      <div class="tv-osd-name">🇮🇳 ${escapeHtml(ch.name)}</div>
+      <div class="tv-osd-name">${ch.countryFlag || '🌐'} ${escapeHtml(ch.name)}</div>
       <div class="tv-osd-sub">${escapeHtml(ch.group)} • ${srvCount} server(s)</div>
     </div>
   `;
@@ -926,8 +940,67 @@ function selectSearchSuggestion(channel) {
   playChannel(channel);
 }
 
+const POPULAR_CODES = ['IN', 'US', 'GB', 'BD', 'CA', 'AE', 'DE', 'JP'];
+
+function toggleCountry(code) {
+  if (state.selectedCountries.has(code)) state.selectedCountries.delete(code);
+  else state.selectedCountries.add(code);
+  renderSidebarCountries();
+  fetchChannels(true);
+}
+
+function renderSidebarCountries() {
+  if (!state.meta || !els.countryList || !els.popularCountries) return;
+  const filter = (els.countrySearchInput?.value || '').trim().toLowerCase();
+  const countries = state.meta.countries || [];
+
+  els.popularCountries.innerHTML = '';
+  POPULAR_CODES.forEach((code) => {
+    const c = countries.find((x) => x.code === code);
+    if (!c) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `pill-btn ${state.selectedCountries.has(code) ? 'active' : ''}`;
+    btn.textContent = `${c.flag} ${c.code}`;
+    btn.onclick = () => toggleCountry(code);
+    els.popularCountries.appendChild(btn);
+  });
+
+  els.countryList.innerHTML = '';
+  const filtered = filter
+    ? countries.filter((c) => c.name.toLowerCase().includes(filter) || c.code.toLowerCase().includes(filter))
+    : countries;
+
+  filtered.forEach((c) => {
+    const row = document.createElement('div');
+    row.className = `country-item ${state.selectedCountries.has(c.code) ? 'selected' : ''}`;
+    row.innerHTML = `
+      <div class="country-left">
+        <input type="checkbox" ${state.selectedCountries.has(c.code) ? 'checked' : ''} />
+        <span>${c.flag}</span>
+        <span class="country-name">${escapeHtml(c.name)}</span>
+      </div>
+      <span class="count-badge">${c.count}</span>
+    `;
+    row.onclick = (e) => {
+      e.preventDefault();
+      toggleCountry(c.code);
+    };
+    els.countryList.appendChild(row);
+  });
+}
+
 function renderActiveFilterChips() {
   els.activeFilterChips.innerHTML = '';
+
+  state.selectedCountries.forEach((code) => {
+    const c = state.meta?.countries?.find((x) => x.code === code);
+    const chip = document.createElement('span');
+    chip.className = 'active-chip';
+    chip.innerHTML = `${c ? c.flag + ' ' + escapeHtml(c.name) : escapeHtml(code)} <button>✕</button>`;
+    chip.querySelector('button').onclick = () => toggleCountry(code);
+    els.activeFilterChips.appendChild(chip);
+  });
 
   state.selectedGroups.forEach((g) => {
     const chip = document.createElement('span');
@@ -1070,7 +1143,7 @@ function renderChannelsGrid(append = false) {
       <div class="card-title" title="${escapeHtml(ch.name)}">${escapeHtml(ch.name)}${qBadge}</div>
       ${epgHtml}
       <div class="card-meta">
-        <span>🇮🇳 IN${srvBadge}${hBadge}</span>
+        <span>${ch.countryFlag || '🌐'} ${escapeHtml(ch.countryCode || 'INTL')}${srvBadge}${hBadge}</span>
         <span class="card-group" title="${escapeHtml(ch.group)}">${escapeHtml(ch.group)}</span>
       </div>
     `;
@@ -1115,6 +1188,9 @@ async function fetchChannels(reset = true) {
   });
   const suggestionQuery = els.searchInput.value.trim();
 
+  if (state.selectedCountries.size > 0) {
+    params.set('countries', [...state.selectedCountries].join(','));
+  }
   if (state.selectedGroups.size > 0) {
     params.set('groups', [...state.selectedGroups].join(','));
   }
@@ -1171,8 +1247,9 @@ async function fetchMeta() {
   const res = await fetch('/api/meta');
   state.meta = await res.json();
   const activeCount = state.meta.sources.filter((s) => s.enabled && !s.error).length;
-  els.statusText.textContent = `${state.meta.totalChannels.toLocaleString()} Hindi & English channels • ${activeCount} sources`;
+  els.statusText.textContent = `${state.meta.totalChannels.toLocaleString()} channels • ${state.meta.countries.length} countries • ${activeCount} auto-sources`;
   els.sourcesBtn.textContent = `⚡ Sources (${activeCount})`;
+  renderSidebarCountries();
   renderCategoryTabs();
   renderSourcesModal();
 }
@@ -1488,12 +1565,28 @@ const PRESET_GROUPS = {
   documentary: ['Documentary', 'Science'],
 };
 
+els.countrySearchInput?.addEventListener('input', renderSidebarCountries);
+els.clearCountriesBtn && (els.clearCountriesBtn.onclick = () => {
+  state.selectedCountries.clear();
+  renderSidebarCountries();
+  fetchChannels(true);
+});
+
 els.presetsBar.querySelectorAll('.preset-btn').forEach((btn) => {
   btn.onclick = () => {
     els.presetsBar.querySelectorAll('.preset-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     const p = btn.dataset.preset;
-    state.selectedGroups = new Set(PRESET_GROUPS[p] || []);
+    if (p === 'india') {
+      state.selectedCountries = new Set(['IN']);
+      state.selectedGroups.clear();
+    } else if (p === 'all') {
+      state.selectedCountries.clear();
+      state.selectedGroups.clear();
+    } else {
+      state.selectedGroups = new Set(PRESET_GROUPS[p] || []);
+    }
+    renderSidebarCountries();
     renderCategoryTabs();
     fetchChannels(true);
   };

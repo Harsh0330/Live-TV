@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import crypto from 'node:crypto';
 import os from 'node:os';
 
@@ -31,7 +31,18 @@ let PORT = Number(process.env.PORT || 4173);
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const DEAD_SERVER_TTL_MS = 3 * 60 * 1000; // 3 minutes
 
+const IS_VERCEL = Boolean(process.env.VERCEL);
+
 const DEFAULT_SOURCES = [
+  // --- Tier 1: Indian, Hindi & Live-Verified Sources ---
+  {
+    id: 'nexonic-verified',
+    name: 'Nexonic Verified (48h Live)',
+    url: 'https://nexonic-technologies.github.io/nexonic-iptv/playlists/verified.m3u',
+    priority: 1,
+    enabled: true,
+    builtin: true,
+  },
   {
     id: 'nexonic-in',
     name: 'Nexonic India (3x Daily Verified)',
@@ -42,12 +53,75 @@ const DEFAULT_SOURCES = [
     builtin: true,
   },
   {
+    id: 'amaze-yupptvfast',
+    name: 'YuppTV FAST India',
+    url: 'https://raw.githubusercontent.com/amazeyourself/m3u/main/yupptvfast.m3u',
+    defaultCountry: 'IN',
+    priority: 2,
+    enabled: true,
+    builtin: true,
+  },
+  {
+    id: 'amaze-neotv',
+    name: 'NeoTV India Live',
+    url: 'https://raw.githubusercontent.com/amazeyourself/m3u/main/neotv.m3u',
+    defaultCountry: 'IN',
+    priority: 2,
+    enabled: true,
+    builtin: true,
+  },
+  {
+    id: 'amaze-smartplay',
+    name: 'SmartPlay India Edge',
+    url: 'https://raw.githubusercontent.com/amazeyourself/m3u/main/smartplay.m3u',
+    defaultCountry: 'IN',
+    priority: 2,
+    enabled: true,
+    builtin: true,
+  },
+  {
+    id: 'amaze-pishow',
+    name: 'PiShow India Live',
+    url: 'https://raw.githubusercontent.com/amazeyourself/m3u/main/pishow.m3u',
+    defaultCountry: 'IN',
+    priority: 2,
+    enabled: true,
+    builtin: true,
+  },
+  {
+    id: 'amaze-riptv',
+    name: 'RIPTV India Live',
+    url: 'https://raw.githubusercontent.com/amazeyourself/m3u/main/riptv.m3u',
+    defaultCountry: 'IN',
+    priority: 2,
+    enabled: true,
+    builtin: true,
+  },
+  {
+    id: 'amaze-webchnl',
+    name: 'WebChnl India Live',
+    url: 'https://raw.githubusercontent.com/amazeyourself/m3u/main/webchnl.m3u',
+    defaultCountry: 'IN',
+    priority: 2,
+    enabled: true,
+    builtin: true,
+  },
+  {
+    id: 'amaze-tangotv',
+    name: 'TangoTV India',
+    url: 'https://raw.githubusercontent.com/amazeyourself/m3u/main/tangotv.m3u',
+    defaultCountry: 'IN',
+    priority: 3,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
     id: 'diljan-jio',
     name: 'Diljan707 India (Jio)',
     url: 'https://raw.githubusercontent.com/Diljan707/new/main/jio.m3u',
     defaultCountry: 'IN',
     cacheTtlMs: 20 * 60 * 1000,
-    priority: 2,
+    priority: 3,
     enabled: true,
     builtin: true,
   },
@@ -94,7 +168,7 @@ const DEFAULT_SOURCES = [
     name: 'IPTV-ORG India',
     url: 'https://iptv-org.github.io/iptv/countries/in.m3u',
     defaultCountry: 'IN',
-    priority: 5,
+    priority: 4,
     enabled: true,
     builtin: true,
   },
@@ -103,16 +177,262 @@ const DEFAULT_SOURCES = [
     name: 'IPTV-ORG Hindi',
     url: 'https://iptv-org.github.io/iptv/languages/hin.m3u',
     defaultCountry: 'IN',
-    priority: 6,
+    priority: 4,
     enabled: true,
+    builtin: true,
+  },
+
+  // --- Tier 2: Curated HD & Verified FAST Platforms ---
+  {
+    id: 'freetv',
+    name: 'Free-TV Curated HD',
+    url: 'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8',
+    priority: 4,
+    enabled: true,
+    builtin: true,
+  },
+  {
+    id: 'apsattv-lg',
+    name: 'LG Channels FAST',
+    url: 'https://www.apsattv.com/lg.m3u',
+    priority: 5,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'apsattv-vizio',
+    name: 'Vizio WatchFree+ FAST',
+    url: 'https://www.apsattv.com/vizio.m3u',
+    priority: 5,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'apsattv-xumo',
+    name: 'Xumo FAST (apsattv)',
+    url: 'https://www.apsattv.com/xumo.m3u',
+    priority: 5,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'buddy-xumo',
+    name: 'Xumo Play Global',
+    url: 'https://raw.githubusercontent.com/BuddyChewChew/xumo-playlist-generator/main/playlists/xumo_playlist.m3u',
+    priority: 5,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'apsattv-tablo',
+    name: 'Tablo FAST',
+    url: 'https://www.apsattv.com/tablo.m3u',
+    priority: 6,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'apsattv-firetv',
+    name: 'Amazon FireTV FAST',
+    url: 'https://www.apsattv.com/firetv.m3u',
+    priority: 6,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'apsattv-vidaa',
+    name: 'VIDAA Smart TV FAST',
+    url: 'https://www.apsattv.com/vidaa.m3u',
+    priority: 6,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'apsattv-tcl',
+    name: 'TCL Channels FAST',
+    url: 'https://www.apsattv.com/tcl.m3u',
+    priority: 6,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'apsattv-freelivesports',
+    name: 'Free Live Sports FAST',
+    url: 'https://www.apsattv.com/freelivesports.m3u',
+    priority: 6,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'plutotv',
+    name: 'Pluto TV Global',
+    url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plutotv_all.m3u',
+    priority: 6,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'samsungtv',
+    name: 'Samsung TV Plus',
+    url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/samsungtvplus_all.m3u',
+    priority: 6,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'plex',
+    name: 'Plex Live TV',
+    url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plex_all.m3u',
+    priority: 7,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'roku',
+    name: 'Roku Channel',
+    url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/roku_all.m3u',
+    priority: 7,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'tubi',
+    name: 'Tubi Live TV',
+    url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/tubi_all.m3u',
+    priority: 7,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+
+  // --- Tier 3: Global, Category & Regional Backups ---
+  {
+    id: 'nexonic-all',
+    name: 'Nexonic Global (3x Daily Verified)',
+    url: 'https://nexonic-technologies.github.io/nexonic-iptv/playlists/all.m3u',
+    priority: 8,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'nexonic-kids',
+    name: 'Nexonic Kids',
+    url: 'https://nexonic-technologies.github.io/nexonic-iptv/playlists/categories/kids.m3u',
+    priority: 8,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'nexonic-sports',
+    name: 'Nexonic Sports',
+    url: 'https://nexonic-technologies.github.io/nexonic-iptv/playlists/categories/sports.m3u',
+    priority: 8,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'nexonic-movies',
+    name: 'Nexonic Movies',
+    url: 'https://nexonic-technologies.github.io/nexonic-iptv/playlists/categories/movies.m3u',
+    priority: 8,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'nexonic-news',
+    name: 'Nexonic News',
+    url: 'https://nexonic-technologies.github.io/nexonic-iptv/playlists/categories/news.m3u',
+    priority: 8,
+    enabled: !IS_VERCEL,
     builtin: true,
   },
   {
     id: 'iptv-org-eng',
     name: 'IPTV-ORG English',
     url: 'https://iptv-org.github.io/iptv/languages/eng.m3u',
-    priority: 7,
+    priority: 9,
     enabled: true,
+    builtin: true,
+  },
+  {
+    id: 'iptv-org-kids',
+    name: 'IPTV-ORG Kids',
+    url: 'https://iptv-org.github.io/iptv/categories/kids.m3u',
+    priority: 9,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'iptv-org-anim',
+    name: 'IPTV-ORG Animation',
+    url: 'https://iptv-org.github.io/iptv/categories/animation.m3u',
+    priority: 9,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'iptv-org-movies',
+    name: 'IPTV-ORG Movies',
+    url: 'https://iptv-org.github.io/iptv/categories/movies.m3u',
+    priority: 9,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'iptv-org-sports',
+    name: 'IPTV-ORG Sports',
+    url: 'https://iptv-org.github.io/iptv/categories/sports.m3u',
+    priority: 9,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'iptv-org-news',
+    name: 'IPTV-ORG News',
+    url: 'https://iptv-org.github.io/iptv/categories/news.m3u',
+    priority: 9,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'iptv-org',
+    name: 'iptv-org Global',
+    url: 'https://iptv-org.github.io/iptv/index.m3u',
+    priority: 10,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'azadyadav-livetv',
+    name: 'AzadYadav Curated LiveTV',
+    url: 'https://raw.githubusercontent.com/azadyadav99/vlc-live-tv/main/playlist/livetv.m3u8',
+    priority: 10,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'anik-bdix',
+    name: 'aniksarakash BDIX',
+    url: 'https://raw.githubusercontent.com/aniksarakash/IPTV/master/BDIXI_IPTV.m3u',
+    defaultCountry: 'BD',
+    priority: 11,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'anik-nonbdix',
+    name: 'aniksarakash Non-BDIX',
+    url: 'https://raw.githubusercontent.com/aniksarakash/IPTV/master/NONBDIX_IPTV.m3u',
+    defaultCountry: 'BD',
+    priority: 11,
+    enabled: !IS_VERCEL,
+    builtin: true,
+  },
+  {
+    id: 'yang-gather',
+    name: 'YanG-1989 Gather',
+    url: 'https://raw.githubusercontent.com/YanG-1989/m3u/main/Gather.m3u',
+    priority: 12,
+    enabled: !IS_VERCEL,
     builtin: true,
   },
 ];
@@ -458,7 +778,6 @@ function rebuildAggregates() {
   for (const src of enabledSources) {
     const items = channelsBySource.get(src.id) || [];
     for (const item of items) {
-      if (!isHindiOrEnglishChannel(item)) continue;
       const normName = normalizeChannelName(item.name);
       if (!normName) continue;
       const mergeKey = `${normName}::${item.countryCode}`;
@@ -532,6 +851,15 @@ function rebuildAggregates() {
     gCounts.set(ch.group, (gCounts.get(ch.group) || 0) + 1);
   }
 
+  // Surface highest-reliability multi-server and priority channels first
+  merged.sort((a, b) => {
+    const srvDiff = (b.servers?.length || 1) - (a.servers?.length || 1);
+    if (srvDiff !== 0) return srvDiff;
+    const pa = a.servers?.[0]?.priority || 10;
+    const pb = b.servers?.[0]?.priority || 10;
+    return pa - pb;
+  });
+
   allChannels = merged;
   countryStats = Array.from(cCounts.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   groupStats = Array.from(gCounts.entries())
@@ -597,7 +925,18 @@ async function loadAllData(forceRefresh = false) {
 }
 
 function sendJson(res, status, data) {
-  const body = JSON.stringify(data);
+  const body = Buffer.from(JSON.stringify(data), 'utf8');
+  if (res._acceptsGzip && body.length > 2048) {
+    const gz = gzipSync(body);
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Encoding': 'gzip',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-cache',
+    });
+    res.end(gz);
+    return;
+  }
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
@@ -1009,6 +1348,7 @@ const MIME_TYPES = {
 };
 
 export async function handler(req, res) {
+  res._acceptsGzip = /\bgzip\b/i.test(req.headers['accept-encoding'] || '');
   const urlObj = new URL(req.url, `http://127.0.0.1:${PORT}`);
   const routedPath = urlObj.searchParams.get('__path');
   const pathname = routedPath || urlObj.pathname;
@@ -1160,7 +1500,7 @@ export async function handler(req, res) {
 
     if (pathname === '/api/probe' && req.method === 'POST') {
       const body = await readBody(req);
-      const serversList = Array.isArray(body.servers) ? body.servers.slice(0, 10) : [];
+      const serversList = Array.isArray(body.servers) ? body.servers.slice(0, 15) : [];
       if (serversList.length === 0) return sendJson(res, 200, { workingIndex: 0, latencyMs: null });
 
       // Race all servers in parallel and return as soon as the fastest live one responds
@@ -1529,8 +1869,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     loadAllData(false).then(() => {
       console.log(`Loaded ${allChannels.length} channels across ${countryStats.length} countries.`);
       loadEpgInBackground();
-      runHealthWorkerPass(80).catch(() => {});
-      setInterval(() => runHealthWorkerPass(80).catch(() => {}), 10 * 60 * 1000).unref();
+      runHealthWorkerPass(160).catch(() => {});
+      setInterval(() => runHealthWorkerPass(160).catch(() => {}), 10 * 60 * 1000).unref();
     });
   });
   server.listen(listenPort, '0.0.0.0');
