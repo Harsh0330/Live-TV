@@ -43,7 +43,7 @@ const DEFAULT_SOURCES = [
   },
   {
     id: 'diljan-jio',
-    name: 'Diljan707 India (1,159 ch)',
+    name: 'Diljan707 India (Jio)',
     url: 'https://raw.githubusercontent.com/Diljan707/new/main/jio.m3u',
     defaultCountry: 'IN',
     cacheTtlMs: 20 * 60 * 1000,
@@ -72,30 +72,6 @@ const DEFAULT_SOURCES = [
     builtin: true,
   },
   {
-    id: 'azadyadav-livetv',
-    name: 'AzadYadav Curated LiveTV',
-    url: 'https://raw.githubusercontent.com/azadyadav99/vlc-live-tv/main/playlist/livetv.m3u8',
-    priority: 5,
-    enabled: true,
-    builtin: true,
-  },
-  {
-    id: 'nexonic-all',
-    name: 'Nexonic Global (3x Daily Verified)',
-    url: 'https://nexonic-technologies.github.io/nexonic-iptv/playlists/all.m3u',
-    priority: 2,
-    enabled: true,
-    builtin: true,
-  },
-  {
-    id: 'nexonic-kids',
-    name: 'Nexonic Kids (3x Daily Verified)',
-    url: 'https://nexonic-technologies.github.io/nexonic-iptv/playlists/categories/kids.m3u',
-    priority: 2,
-    enabled: true,
-    builtin: true,
-  },
-  {
     id: 'gnaidu-in',
     name: 'Gnaidu05 India Active',
     url: 'https://raw.githubusercontent.com/gnaidu05/iptv/main/playlists/india-active.m3u',
@@ -114,51 +90,11 @@ const DEFAULT_SOURCES = [
     builtin: true,
   },
   {
-    id: 'yang-gather',
-    name: 'YanG-1989 Gather',
-    url: 'https://raw.githubusercontent.com/YanG-1989/m3u/main/Gather.m3u',
-    priority: 12,
-    enabled: true,
-    builtin: true,
-  },
-  {
-    id: 'freetv',
-    name: 'Free-TV Curated HD',
-    url: 'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8',
-    priority: 4,
-    enabled: true,
-    builtin: true,
-  },
-  {
-    id: 'plutotv',
-    name: 'Pluto TV Global',
-    url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plutotv_all.m3u',
-    priority: 5,
-    enabled: true,
-    builtin: true,
-  },
-  {
-    id: 'samsungtv',
-    name: 'Samsung TV Plus',
-    url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/samsungtvplus_all.m3u',
-    priority: 6,
-    enabled: true,
-    builtin: true,
-  },
-  {
-    id: 'plex',
-    name: 'Plex Live TV',
-    url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plex_all.m3u',
-    priority: 7,
-    enabled: true,
-    builtin: true,
-  },
-  {
     id: 'iptv-org-in',
     name: 'IPTV-ORG India',
     url: 'https://iptv-org.github.io/iptv/countries/in.m3u',
     defaultCountry: 'IN',
-    priority: 8,
+    priority: 5,
     enabled: true,
     builtin: true,
   },
@@ -167,65 +103,15 @@ const DEFAULT_SOURCES = [
     name: 'IPTV-ORG Hindi',
     url: 'https://iptv-org.github.io/iptv/languages/hin.m3u',
     defaultCountry: 'IN',
-    priority: 9,
+    priority: 6,
     enabled: true,
     builtin: true,
   },
   {
-    id: 'iptv-org-kids',
-    name: 'IPTV-ORG Kids',
-    url: 'https://iptv-org.github.io/iptv/categories/kids.m3u',
-    priority: 10,
-    enabled: true,
-    builtin: true,
-  },
-  {
-    id: 'iptv-org-anim',
-    name: 'IPTV-ORG Animation',
-    url: 'https://iptv-org.github.io/iptv/categories/animation.m3u',
-    priority: 11,
-    enabled: true,
-    builtin: true,
-  },
-  {
-    id: 'iptv-org',
-    name: 'iptv-org Global',
-    url: 'https://iptv-org.github.io/iptv/index.m3u',
-    priority: 12,
-    enabled: true,
-    builtin: true,
-  },
-  {
-    id: 'roku',
-    name: 'Roku Channel',
-    url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/roku_all.m3u',
-    priority: 13,
-    enabled: true,
-    builtin: true,
-  },
-  {
-    id: 'tubi',
-    name: 'Tubi Live TV',
-    url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/tubi_all.m3u',
-    priority: 14,
-    enabled: true,
-    builtin: true,
-  },
-  {
-    id: 'anik-bdix',
-    name: 'aniksarakash BDIX',
-    url: 'https://raw.githubusercontent.com/aniksarakash/IPTV/master/BDIXI_IPTV.m3u',
-    defaultCountry: 'BD',
-    priority: 15,
-    enabled: true,
-    builtin: true,
-  },
-  {
-    id: 'anik-nonbdix',
-    name: 'aniksarakash Non-BDIX',
-    url: 'https://raw.githubusercontent.com/aniksarakash/IPTV/master/NONBDIX_IPTV.m3u',
-    defaultCountry: 'BD',
-    priority: 16,
+    id: 'iptv-org-eng',
+    name: 'IPTV-ORG English',
+    url: 'https://iptv-org.github.io/iptv/languages/eng.m3u',
+    priority: 7,
     enabled: true,
     builtin: true,
   },
@@ -242,6 +128,7 @@ let lastLoadedAt = null;
 let loadingPromise = null;
 const deadServers = new Map(); // url -> timestamp
 const serverHealth = new Map(); // url -> { okCount, failCount, latencyMs, checkedAt }
+const translateCache = new Map(); // tl::text -> translated
 const PROBE_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 function isServerDead(url) {
@@ -262,12 +149,12 @@ async function fetchWithCache(cacheKey, url, forceRefresh = false, ttlMs = CACHE
   await ensureCacheDir();
   const safeKey = cacheKey.replace(/[^a-zA-Z0-9_-]/g, '_');
   const cachePath = path.join(CACHE_DIR, `${safeKey}.cache`);
+  const cachePaths = [cachePath];
+  if (BUNDLED_CACHE_DIR !== CACHE_DIR) {
+    cachePaths.push(path.join(BUNDLED_CACHE_DIR, `${safeKey}.cache`));
+  }
 
   if (!forceRefresh) {
-    const cachePaths = [cachePath];
-    if (BUNDLED_CACHE_DIR !== CACHE_DIR) {
-      cachePaths.push(path.join(BUNDLED_CACHE_DIR, `${safeKey}.cache`));
-    }
     for (const candidatePath of cachePaths) {
       try {
         const stat = await fs.stat(candidatePath);
@@ -280,18 +167,59 @@ async function fetchWithCache(cacheKey, url, forceRefresh = false, ttlMs = CACHE
     }
   }
 
-  const res = await fetch(url, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-    },
-    signal: AbortSignal.timeout(25000),
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to fetch ${url}: HTTP ${res.status}`);
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        },
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!res.ok) {
+        const err = new Error(`Failed to fetch ${url}: HTTP ${res.status}`);
+        if (attempt === 0 && (res.status === 429 || res.status >= 500)) {
+          lastErr = err;
+          await new Promise((r) => setTimeout(r, 400));
+          continue;
+        }
+        throw err;
+      }
+      const text = await res.text();
+      await fs.writeFile(cachePath, text, 'utf8');
+      return text;
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
   }
-  const text = await res.text();
-  await fs.writeFile(cachePath, text, 'utf8');
-  return text;
+
+  // Fallback to stale cache if upstream is temporarily unreachable
+  for (const candidatePath of cachePaths) {
+    try {
+      const stale = await fs.readFile(candidatePath, 'utf8');
+      if (stale) {
+        console.warn(`Using stale cache for ${cacheKey} after fetch error: ${lastErr?.message}`);
+        return stale;
+      }
+    } catch {
+      // No stale cache available
+    }
+  }
+  throw lastErr;
+}
+
+async function mapWithConcurrency(items, concurrency, worker) {
+  let index = 0;
+  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (index < items.length) {
+      const current = items[index++];
+      await worker(current);
+    }
+  });
+  await Promise.all(runners);
 }
 
 function parseAttr(line, attrName) {
@@ -510,6 +438,19 @@ function parseM3U(text, sourceId, sourceName, priority, defaultCountry = '') {
   return list;
 }
 
+const NON_HINDI_ENG_REGIONAL_RE = /\b(tamil|telugu|malayalam|kannada|bengali|bangla|marathi|punjabi|gujarati|odia|oriya|assamese|urdu|nepali|sinhala|kashmiri|konkani|manipuri|maithili|santali|bhojpuri|sindhi|tulu)\b/i;
+
+function isHindiOrEnglishChannel(item) {
+  if (item.sourceId === 'wizakor-hin' || item.sourceId === 'iptv-org-hin' || item.sourceId === 'iptv-org-eng') {
+    return true;
+  }
+  if (item.countryCode !== 'IN') return false;
+  const hay = `${item.name} ${item.group} ${item.tvgId}`;
+  if (/\b(hindi|english)\b/i.test(hay)) return true;
+  if (NON_HINDI_ENG_REGIONAL_RE.test(hay)) return false;
+  return true;
+}
+
 function rebuildAggregates() {
   const channelMap = new Map(); // mergeKey -> channel with servers[]
   const enabledSources = sources.filter((s) => s.enabled).sort((a, b) => a.priority - b.priority);
@@ -517,6 +458,7 @@ function rebuildAggregates() {
   for (const src of enabledSources) {
     const items = channelsBySource.get(src.id) || [];
     for (const item of items) {
+      if (!isHindiOrEnglishChannel(item)) continue;
       const normName = normalizeChannelName(item.name);
       if (!normName) continue;
       const mergeKey = `${normName}::${item.countryCode}`;
@@ -560,8 +502,10 @@ function rebuildAggregates() {
       } else {
         if (!existing.logo && item.logo) existing.logo = item.logo;
         if (existing.group === 'Live TV' && item.group !== 'Live TV') existing.group = item.group;
-        if (!existing.seenUrls.has(item.url)) {
+        const normUrl = item.url.split('#')[0].replace(/\/+$/, '');
+        if (!existing.seenUrls.has(item.url) && !existing.seenUrls.has(normUrl)) {
           existing.seenUrls.add(item.url);
+          existing.seenUrls.add(normUrl);
           existing.servers.push(serverEntry);
         }
       }
@@ -624,21 +568,21 @@ async function loadAllData(forceRefresh = false) {
       console.error('Failed loading countries.json:', err.message);
     }
 
-    await Promise.all(
-      sources
-        .filter((s) => s.enabled)
-        .map(async (src) => {
-          try {
-            const m3uText = await fetchWithCache(`source_${src.id}`, src.url, forceRefresh, src.cacheTtlMs || CACHE_TTL_MS);
-            const parsed = parseM3U(m3uText, src.id, src.name, src.priority || 10, src.defaultCountry || '');
-            channelsBySource.set(src.id, parsed);
-            src.error = null;
-            src.count = parsed.length;
-          } catch (err) {
-            console.error(`Failed loading source ${src.name}:`, err.message);
-            src.error = err.message;
-          }
-        })
+    await mapWithConcurrency(
+      sources.filter((s) => s.enabled),
+      6,
+      async (src) => {
+        try {
+          const m3uText = await fetchWithCache(`source_${src.id}`, src.url, forceRefresh, src.cacheTtlMs || CACHE_TTL_MS);
+          const parsed = parseM3U(m3uText, src.id, src.name, src.priority || 10, src.defaultCountry || '');
+          channelsBySource.set(src.id, parsed);
+          src.error = null;
+          src.count = parsed.length;
+        } catch (err) {
+          console.error(`Failed loading source ${src.name}:`, err.message);
+          src.error = err.message;
+        }
+      }
     );
 
     rebuildAggregates();
@@ -693,9 +637,22 @@ function getEpgNowNext(ch) {
     if (!list || list.length === 0) continue;
     const idx = list.findIndex((p) => p.startMs <= now && p.endMs >= now);
     if (idx !== -1) {
+      const dur = Math.max(1, list[idx].endMs - list[idx].startMs);
+      const progress = Math.min(100, Math.max(0, Math.round(((now - list[idx].startMs) / dur) * 100)));
+      const upcoming = list.slice(idx, idx + 5).map((p) => ({
+        title: p.title,
+        startMs: p.startMs,
+        endMs: p.endMs,
+      }));
       return {
         now: list[idx].title,
+        nowStart: list[idx].startMs,
+        nowEnd: list[idx].endMs,
         next: list[idx + 1]?.title || '',
+        nextStart: list[idx + 1]?.startMs || null,
+        nextEnd: list[idx + 1]?.endMs || null,
+        progress,
+        upcoming,
       };
     }
   }
@@ -912,12 +869,20 @@ async function handleProxy(req, res, urlObj) {
   if (cookie) headers['Cookie'] = cookie;
 
   const isManifest = /\.(m3u8?|mpd)(\?|$)/i.test(targetUrl);
+  const clientAbort = new AbortController();
+  const onReqClose = () => {
+    if (!res.writableEnded) clientAbort.abort();
+  };
+  req.on('close', onReqClose);
 
   try {
     const upstream = await fetch(targetUrl, {
       headers,
       redirect: 'follow',
-      signal: AbortSignal.timeout(isManifest ? 5500 : 12000),
+      signal: AbortSignal.any([
+        AbortSignal.timeout(isManifest ? 5500 : 12000),
+        clientAbort.signal,
+      ]),
     });
 
     if (!upstream.ok) {
@@ -1023,11 +988,13 @@ async function handleProxy(req, res, urlObj) {
       res.end(buf);
     }
   } catch (err) {
-    if (isManifest) deadServers.set(targetUrl, Date.now());
-    if (!res.headersSent) {
+    if (isManifest && !clientAbort.signal.aborted) deadServers.set(targetUrl, Date.now());
+    if (!res.headersSent && !clientAbort.signal.aborted) {
       res.writeHead(502, { 'Access-Control-Allow-Origin': '*' });
       res.end(`Proxy error: ${err.message}`);
     }
+  } finally {
+    req.off('close', onReqClose);
   }
 }
 
@@ -1123,7 +1090,32 @@ export async function handler(req, res) {
         if (searchTerms.length > 0) {
           const matchedAny = searchTerms.some((term) => {
             const words = term.split(/\s+/).filter(Boolean);
-            return words.every((w) => ch.searchBlob.includes(w));
+            return words.every((w) => {
+              if (w.startsWith('show:') || w.startsWith('now:') || w.startsWith('epg:')) {
+                const needle = w.slice(w.indexOf(':') + 1);
+                if (!needle) return true;
+                const epg = getEpgNowNext(ch);
+                if (!epg) return false;
+                return `${epg.now || ''} ${epg.next || ''}`.toLowerCase().includes(needle);
+              }
+              if (w.startsWith('lang:')) {
+                const l = w.slice(5);
+                if (l === 'hi' || l === 'hindi') return ch.countryCode === 'IN' || /\bhindi\b/i.test(ch.searchBlob);
+                if (l === 'en' || l === 'english') return ch.countryCode !== 'IN' || /\benglish\b/i.test(ch.searchBlob);
+                return true;
+              }
+              if (w.startsWith('quality:') || w.startsWith('q:')) {
+                const q = w.slice(w.indexOf(':') + 1);
+                return (ch.quality || '').toLowerCase().includes(q);
+              }
+              if (w.startsWith('srv:') || w.startsWith('servers:')) {
+                const minSrv = parseInt(w.slice(w.indexOf(':') + 1), 10) || 2;
+                return (ch.servers?.length || 1) >= minSrv;
+              }
+              if (ch.searchBlob.includes(w)) return true;
+              const epg = getEpgNowNext(ch);
+              return epg ? `${epg.now || ''} ${epg.next || ''}`.toLowerCase().includes(w) : false;
+            });
           });
           if (!matchedAny) continue;
         }
@@ -1142,10 +1134,19 @@ export async function handler(req, res) {
           if (latDiff !== 0) return latDiff;
           return (a.priority || 10) - (b.priority || 10);
         });
+        const topSrv = sortedServers[0];
+        const topHealth = topSrv ? serverHealth.get(topSrv.url) : null;
+        const topDead = topSrv ? isServerDead(topSrv.url) : false;
+        const health = topHealth && topHealth.okCount > 0
+          ? { live: true, latencyMs: topHealth.latencyMs }
+          : topDead
+            ? { live: false, latencyMs: 9999 }
+            : null;
         return {
           ...rest,
           servers: sortedServers,
           epg: getEpgNowNext(rest),
+          health,
         };
       });
 
@@ -1359,8 +1360,36 @@ export async function handler(req, res) {
 
     if (pathname === '/api/refresh' && req.method === 'POST') {
       deadServers.clear();
+      serverHealth.clear();
       await loadAllData(true);
+      // Kick off background health re-probe of top channels without blocking response
+      runHealthWorkerPass(40).catch(() => {});
       return sendJson(res, 200, { ok: true, totalChannels: allChannels.length, lastLoadedAt });
+    }
+
+    if (pathname === '/api/translate') {
+      const q = (urlObj.searchParams.get('text') || '').trim().slice(0, 500);
+      const tl = (urlObj.searchParams.get('tl') || 'hi').trim();
+      if (!q) return sendJson(res, 400, { error: 'Missing text' });
+      const cacheKey = `${tl}::${q}`;
+      if (translateCache.has(cacheKey)) {
+        return sendJson(res, 200, { translated: translateCache.get(cacheKey), cached: true });
+      }
+      try {
+        const apiUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(q)}`;
+        const trRes = await fetch(apiUrl, { signal: AbortSignal.timeout(4000) });
+        if (!trRes.ok) throw new Error(`HTTP ${trRes.status}`);
+        const data = await trRes.json();
+        const translated = Array.isArray(data?.[0]) ? data[0].map((part) => part?.[0] || '').join('') : q;
+        if (translateCache.size > 500) {
+          const firstKey = translateCache.keys().next().value;
+          translateCache.delete(firstKey);
+        }
+        translateCache.set(cacheKey, translated);
+        return sendJson(res, 200, { translated });
+      } catch (err) {
+        return sendJson(res, 502, { error: err.message, translated: q });
+      }
     }
 
     if (pathname === '/api/proxy') {
@@ -1443,8 +1472,43 @@ export async function handler(req, res) {
 
 export default handler;
 
+let healthWorkerRunning = false;
+async function runHealthWorkerPass(maxChannels = 80) {
+  if (healthWorkerRunning || allChannels.length === 0) return;
+  healthWorkerRunning = true;
+  try {
+    // Prioritize multi-server and EPG-matched channels first
+    const candidates = [...allChannels]
+      .sort((a, b) => (b.servers?.length || 1) - (a.servers?.length || 1))
+      .slice(0, maxChannels);
+
+    for (let i = 0; i < candidates.length; i += 8) {
+      const batch = candidates.slice(i, i + 8);
+      await Promise.all(
+        batch.map(async (ch) => {
+          const srvs = (ch.servers || []).slice(0, 2);
+          for (const srv of srvs) {
+            await probeStreamUrl(srv.url, srv.userAgent, srv.referrer, srv.cookie || '');
+          }
+        })
+      );
+    }
+  } finally {
+    healthWorkerRunning = false;
+  }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.on('unhandledRejection', (err) => {
+    console.error('Unhandled rejection:', err?.message || err);
+  });
+  process.on('uncaughtException', (err) => {
+    console.error('Uncaught exception:', err?.message || err);
+  });
+
   const server = http.createServer(handler);
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
   let listenPort = PORT;
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE' && listenPort < 65535) {
@@ -1465,6 +1529,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     loadAllData(false).then(() => {
       console.log(`Loaded ${allChannels.length} channels across ${countryStats.length} countries.`);
       loadEpgInBackground();
+      runHealthWorkerPass(80).catch(() => {});
+      setInterval(() => runHealthWorkerPass(80).catch(() => {}), 10 * 60 * 1000).unref();
     });
   });
   server.listen(listenPort, '0.0.0.0');

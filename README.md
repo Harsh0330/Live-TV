@@ -6,7 +6,7 @@ StreamPulse is a browser-based live TV directory and player. It combines public 
 
 ## ✨ What it can do
 
-- 🌍 Browse channels from multiple countries and categories.
+- 🌍 Browse channels from multiple countries and categories. India is selected by default; choose **All Live** to browse every country.
 - 🔎 Search by channel name, country, or category, including multiple search terms, with predictive channel suggestions and keyboard selection.
 - ▶️ Play supported HLS and other browser-compatible streams, with automatic proxy and backup-server options.
 - 🔗 Share a channel link. Selecting a channel updates the page to `/?channel=<channel-id>`; opening that link loads the channel in the player.
@@ -16,7 +16,7 @@ StreamPulse is a browser-based live TV directory and player. It combines public 
 - 📝 Use available embedded captions, browser speech recognition, or the optional AI subtitle workflow in the player.
 - 📡 Export playlists and use the LAN relay with compatible players on your local network.
 - 📱 Install the site as a PWA on supported browsers.
-- 📐 On smaller screens, collapse filters on demand; phones show a shorter channel page before the player, and selecting a channel scrolls to playback.
+- 📐 On smaller screens, filters collapse on demand and search/player controls compact without removing features; phones show a shorter channel page before the player, and selecting a channel scrolls to playback.
 
 Features and playback availability depend on the browser, device, and third-party stream.
 
@@ -101,7 +101,7 @@ The source playlist URLs and their priorities are configured in `server.mjs`. Pl
 ## 🛠 Troubleshooting
 
 - **The channel list is empty or incomplete:** playlist providers may be temporarily unavailable. Check the browser's Network panel and the server/Vercel function logs, then retry after the sources recover.
-- **A channel does not play:** public stream URLs can expire, be offline, region-restricted, or unsupported by the browser. Try another server if one is listed.
+- **A channel does not play:** the player now retries a stalled direct stream through the proxy before moving to another server. A failed playback attempt does not prove a provider is offline; URLs can expire, be region-restricted, require provider-specific access, or be unsupported by the browser. Only add playlists you are authorized to use.
 - **A shared channel URL opens the app but not the channel:** confirm the channel still exists in the current source playlists; channel IDs may change if a provider changes the channel name or country metadata.
 - **Clipboard sharing does not work:** clipboard access generally requires HTTPS or localhost and may require browser permission. Copy the address bar URL instead.
 - **Vercel API requests fail:** inspect function logs and check that `api/index.mjs`, `server.mjs`, and `vercel.json` are present in the deployed commit. External playlist providers may block or rate-limit serverless requests.

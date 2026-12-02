@@ -1,9 +1,8 @@
 const state = {
   meta: null,
-  selectedCountries: new Set(),
+  selectedCountries: new Set(['IN']),
   selectedGroups: new Set(),
   searchChips: [],
-  liveQuery: '',
   hasLogoOnly: false,
   multiServerOnly: false,
   liveOnly: false,
@@ -11,9 +10,11 @@ const state = {
   favorites: new Set(JSON.parse(localStorage.getItem('iptv_favorites') || '[]')),
   collections: JSON.parse(localStorage.getItem('iptv_collections') || '{}'),
   activeCollection: '',
-  healthMap: {}, // id -> { live, latencyMs }
-  recentHistory: JSON.parse(localStorage.getItem('iptv_recent') || '[]'),
   selectedChannels: new Map(), // id -> channel
+  healthMap: {}, // id -> { live, latencyMs }
+  prewarmedServers: {}, // id -> { workingIndex, latencyMs }
+  epgReminders: JSON.parse(localStorage.getItem('iptv_epg_reminders') || '[]'),
+  recentHistory: JSON.parse(localStorage.getItem('iptv_recent') || '[]'),
   channels: [],
   totalMatched: 0,
   offset: 0,
@@ -24,51 +25,65 @@ const state = {
   stallTimer: null,
   hlsInstance: null,
   shakaInstance: null,
-  mvHlsInstances: [],
-  multiViewActive: false,
   proxyMode: 'auto', // 'auto' | 'proxy' | 'direct'
-  mediaRecorder: null,
-  recordedChunks: [],
+  hindiDubEnabled: false,
 };
 
-const POPULAR_CODES = ['IN', 'US', 'GB', 'BD', 'CA', 'DE', 'FR', 'JP'];
-
-// DOM refs
 const els = {
   sidebar: document.getElementById('sidebar'),
+  mobileFiltersToggle: document.getElementById('mobileFiltersToggle'),
   statusText: document.getElementById('statusText'),
   searchInput: document.getElementById('searchInput'),
   searchChips: document.getElementById('searchChips'),
   searchSuggestions: document.getElementById('searchSuggestions'),
   clearSearchBtn: document.getElementById('clearSearchBtn'),
-  popularCountries: document.getElementById('popularCountries'),
-  mobileFiltersToggle: document.getElementById('mobileFiltersToggle'),
-  countrySearchInput: document.getElementById('countrySearchInput'),
-  countryList: document.getElementById('countryList'),
-  clearCountriesBtn: document.getElementById('clearCountriesBtn'),
   groupList: document.getElementById('groupList'),
   clearGroupsBtn: document.getElementById('clearGroupsBtn'),
-  scanLiveBtn: document.getElementById('scanLiveBtn'),
-  liveOnlyCheckbox: document.getElementById('liveOnlyCheckbox'),
-  multiServerCheckbox: document.getElementById('multiServerCheckbox'),
-  hasLogoCheckbox: document.getElementById('hasLogoCheckbox'),
   favoritesOnlyCheckbox: document.getElementById('favoritesOnlyCheckbox'),
   favCountBadge: document.getElementById('favCountBadge'),
-  collectionsList: document.getElementById('collectionsList'),
-  newCollectionBtn: document.getElementById('newCollectionBtn'),
   playerDock: document.getElementById('playerDock'),
+  epgGuideBtn: document.getElementById('epgGuideBtn'),
+  epgDrawer: document.getElementById('epgDrawer'),
+  epgDrawerTitle: document.getElementById('epgDrawerTitle'),
+  epgDrawerList: document.getElementById('epgDrawerList'),
+  closeEpgBtn: document.getElementById('closeEpgBtn'),
+  featuredBanner: document.getElementById('featuredBanner'),
+  featuredLogo: document.getElementById('featuredLogo'),
+  featuredLogoFallback: document.getElementById('featuredLogoFallback'),
+  featuredName: document.getElementById('featuredName'),
+  featuredEpg: document.getElementById('featuredEpg'),
+  featuredProgressWrap: document.getElementById('featuredProgressWrap'),
+  featuredProgressFill: document.getElementById('featuredProgressFill'),
+  featuredWatchBtn: document.getElementById('featuredWatchBtn'),
+  featuredNextBtn: document.getElementById('featuredNextBtn'),
   recentHistoryWrap: document.getElementById('recentHistoryWrap'),
   recentHistoryList: document.getElementById('recentHistoryList'),
   presetsBar: document.getElementById('presetsBar'),
   activeFilterChips: document.getElementById('activeFilterChips'),
+  scanLiveBtn: document.getElementById('scanLiveBtn'),
+  liveOnlyCheckbox: document.getElementById('liveOnlyCheckbox'),
+  multiServerCheckbox: document.getElementById('multiServerCheckbox'),
+  hasLogoCheckbox: document.getElementById('hasLogoCheckbox'),
+  collectionsList: document.getElementById('collectionsList'),
+  newCollectionBtn: document.getElementById('newCollectionBtn'),
+  viewModeBtn: document.getElementById('viewModeBtn'),
   resultsInfo: document.getElementById('resultsInfo'),
   channelGrid: document.getElementById('channelGrid'),
   loadMoreBtn: document.getElementById('loadMoreBtn'),
+  videoStage: document.getElementById('videoStage'),
   mainVideo: document.getElementById('mainVideo'),
+  dvrSeekSlider: document.getElementById('dvrSeekSlider'),
+  cpPlayBtn: document.getElementById('cpPlayBtn'),
+  cpMuteBtn: document.getElementById('cpMuteBtn'),
+  cpVolumeSlider: document.getElementById('cpVolumeSlider'),
+  cpLiveBtn: document.getElementById('cpLiveBtn'),
+  cpTimeLabel: document.getElementById('cpTimeLabel'),
+  cpFsBtn: document.getElementById('cpFsBtn'),
   playerPlaceholder: document.getElementById('playerPlaceholder'),
   playerStatusOverlay: document.getElementById('playerStatusOverlay'),
   npLogo: document.getElementById('npLogo'),
   npTitle: document.getElementById('npTitle'),
+  streamStatsPill: document.getElementById('streamStatsPill'),
   npMeta: document.getElementById('npMeta'),
   prevChBtn: document.getElementById('prevChBtn'),
   nextChBtn: document.getElementById('nextChBtn'),
@@ -78,42 +93,11 @@ const els = {
   audioTrackSelect: document.getElementById('audioTrackSelect'),
   proxyModeSelect: document.getElementById('proxyModeSelect'),
   pipBtn: document.getElementById('pipBtn'),
+  hindiDubBtn: document.getElementById('hindiDubBtn'),
+  dubCaptionOverlay: document.getElementById('dubCaptionOverlay'),
   theaterBtn: document.getElementById('theaterBtn'),
-  sleepTimerSelect: document.getElementById('sleepTimerSelect'),
-  tvOsd: document.getElementById('tvOsd'),
-  subtitleOverlay: document.getElementById('subtitleOverlay'),
-  subtitleModeSelect: document.getElementById('subtitleModeSelect'),
-  subtitleLangSelect: document.getElementById('subtitleLangSelect'),
-  translateSubWrap: document.getElementById('translateSubWrap'),
-  translateSubCheckbox: document.getElementById('translateSubCheckbox'),
-  aiDubWrap: document.getElementById('aiDubWrap'),
-  aiDubCheckbox: document.getElementById('aiDubCheckbox'),
-  subtitleModelSelect: document.getElementById('subtitleModelSelect'),
-  transcriptToggleBtn: document.getElementById('transcriptToggleBtn'),
-  recordBtn: document.getElementById('recordBtn'),
-  transcriptPanel: document.getElementById('transcriptPanel'),
-  subtitleStatusBadge: document.getElementById('subtitleStatusBadge'),
-  transcriptList: document.getElementById('transcriptList'),
-  uploadSubtitleInput: document.getElementById('uploadSubtitleInput'),
-  exportSrtBtn: document.getElementById('exportSrtBtn'),
-  exportVttBtn: document.getElementById('exportVttBtn'),
-  clearSubtitlesBtn: document.getElementById('clearSubtitlesBtn'),
-  copyUrlBtn: document.getElementById('copyUrlBtn'),
   copyChannelLinkBtn: document.getElementById('copyChannelLinkBtn'),
-  exportM3uBtn: document.getElementById('exportM3uBtn'),
-  multiViewToggleBtn: document.getElementById('multiViewToggleBtn'),
-  selectedCountBadge: document.getElementById('selectedCountBadge'),
-  singlePlayerWrap: document.getElementById('singlePlayerWrap'),
-  multiViewWrap: document.getElementById('multiViewWrap'),
-  multiViewGrid: document.getElementById('multiViewGrid'),
-  exitMultiViewBtn: document.getElementById('exitMultiViewBtn'),
-  lanRelayBtn: document.getElementById('lanRelayBtn'),
-  lanModal: document.getElementById('lanModal'),
-  closeLanBtn: document.getElementById('closeLanBtn'),
-  lanAllUrlInput: document.getElementById('lanAllUrlInput'),
-  lanIndiaUrlInput: document.getElementById('lanIndiaUrlInput'),
-  copyLanAllBtn: document.getElementById('copyLanAllBtn'),
-  copyLanIndiaBtn: document.getElementById('copyLanIndiaBtn'),
+  tvOsd: document.getElementById('tvOsd'),
   sourcesBtn: document.getElementById('sourcesBtn'),
   sourcesModal: document.getElementById('sourcesModal'),
   closeSourcesBtn: document.getElementById('closeSourcesBtn'),
@@ -126,7 +110,7 @@ const els = {
 
 function saveFavorites() {
   localStorage.setItem('iptv_favorites', JSON.stringify([...state.favorites]));
-  els.favCountBadge.textContent = String(state.favorites.size);
+  if (els.favCountBadge) els.favCountBadge.textContent = String(state.favorites.size);
 }
 
 function buildProxyUrl(ch, overrideUrl = null) {
@@ -149,24 +133,32 @@ function getInitials(name) {
   return (words[0][0] + words[1][0]).toUpperCase();
 }
 
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function setPlayerOverlay(msg, actionButtons = []) {
   if (!msg) {
     els.playerStatusOverlay.classList.add('hidden');
     els.playerStatusOverlay.innerHTML = '';
-  } else {
-    els.playerStatusOverlay.innerHTML = '';
-    const span = document.createElement('span');
-    span.textContent = msg;
-    els.playerStatusOverlay.appendChild(span);
-    actionButtons.forEach(({ label, onClick }) => {
-      const b = document.createElement('button');
-      b.className = 'btn btn-sm btn-primary';
-      b.textContent = label;
-      b.onclick = onClick;
-      els.playerStatusOverlay.appendChild(b);
-    });
-    els.playerStatusOverlay.classList.remove('hidden');
+    return;
   }
+  els.playerStatusOverlay.innerHTML = '';
+  const span = document.createElement('span');
+  span.textContent = msg;
+  els.playerStatusOverlay.appendChild(span);
+  actionButtons.forEach(({ label, onClick }) => {
+    const b = document.createElement('button');
+    b.className = 'btn btn-sm btn-primary';
+    b.textContent = label;
+    b.onclick = onClick;
+    els.playerStatusOverlay.appendChild(b);
+  });
+  els.playerStatusOverlay.classList.remove('hidden');
 }
 
 let shakaDestroyPromise = Promise.resolve();
@@ -203,13 +195,21 @@ function populateHlsTracks(hls) {
   }
   if (hls.audioTracks && hls.audioTracks.length > 1) {
     els.audioTrackSelect.innerHTML = '';
+    let hindiIdx = -1;
     hls.audioTracks.forEach((tr, idx) => {
       const opt = document.createElement('option');
       opt.value = String(idx);
       opt.textContent = `🔊 ${tr.name || tr.lang || 'Track ' + (idx + 1)}`;
+      if (/^(hi|hin|hindi)/i.test(tr.lang || '') || /hindi/i.test(tr.name || '')) {
+        hindiIdx = idx;
+      }
       if (idx === hls.audioTrack) opt.selected = true;
       els.audioTrackSelect.appendChild(opt);
     });
+    if (state.hindiDubEnabled && hindiIdx !== -1 && hls.audioTrack !== hindiIdx) {
+      hls.audioTrack = hindiIdx;
+      els.audioTrackSelect.value = String(hindiIdx);
+    }
     els.audioTrackSelect.classList.remove('hidden');
   }
 }
@@ -219,66 +219,69 @@ function attachStream(videoEl, ch, mode, onFail, isMainPlayer = false, onManifes
   if (isDash && window.shaka && shaka.Player.isBrowserSupported()) {
     const player = new shaka.Player();
     if (isMainPlayer) state.shakaInstance = player;
-    shakaDestroyPromise.then(() => {
-      if (isMainPlayer && state.shakaInstance !== player) {
-        player.destroy().catch(() => {});
-        return null;
-      }
-      return player.attach(videoEl);
-    }).then(async (attached) => {
-      if (attached === null || (isMainPlayer && state.shakaInstance !== player)) return;
-      try {
-        player.getNetworkingEngine().registerRequestFilter((type, request) => {
-          if (request.uris && request.uris.length > 0) {
-            const u = request.uris[0];
-            if (/^https?:\/\//i.test(u) && !u.startsWith('/api/proxy') && !u.startsWith(location.origin + '/api/proxy')) {
-              request.uris[0] = buildProxyUrl(ch, u);
+    shakaDestroyPromise
+      .then(() => {
+        if (isMainPlayer && state.shakaInstance !== player) {
+          player.destroy().catch(() => {});
+          return null;
+        }
+        return player.attach(videoEl);
+      })
+      .then(async (attached) => {
+        if (attached === null || (isMainPlayer && state.shakaInstance !== player)) return;
+        try {
+          player.getNetworkingEngine().registerRequestFilter((_, request) => {
+            if (request.uris && request.uris.length > 0) {
+              const u = request.uris[0];
+              if (/^https?:\/\//i.test(u) && !u.startsWith('/api/proxy') && !u.startsWith(location.origin + '/api/proxy')) {
+                request.uris[0] = buildProxyUrl(ch, u);
+              }
+            }
+          });
+          if (ch.clearKeys) {
+            player.configure({ drm: { clearKeys: ch.clearKeys } });
+          }
+          await player.load(buildProxyUrl(ch));
+          if (isMainPlayer && state.shakaInstance !== player) return;
+          if (onManifestReady) onManifestReady();
+          videoEl.play().catch(() => {});
+          if (isMainPlayer) {
+            const tracks = player.getVariantTracks();
+            const heights = [...new Set(tracks.map((t) => t.height).filter(Boolean))].sort((a, b) => b - a);
+            if (heights.length > 1) {
+              els.qualitySelect.innerHTML = '<option value="auto">Quality: Auto</option>';
+              heights.forEach((h) => {
+                const opt = document.createElement('option');
+                opt.value = String(h);
+                opt.textContent = `${h}p`;
+                els.qualitySelect.appendChild(opt);
+              });
+              els.qualitySelect.classList.remove('hidden');
+            }
+            const langs = player.getAudioLanguages();
+            if (langs.length > 1) {
+              els.audioTrackSelect.innerHTML = '';
+              langs.forEach((l) => {
+                const opt = document.createElement('option');
+                opt.value = l;
+                opt.textContent = `🔊 ${l.toUpperCase()}`;
+                els.audioTrackSelect.appendChild(opt);
+              });
+              els.audioTrackSelect.classList.remove('hidden');
             }
           }
-        });
-        if (ch.clearKeys) {
-          player.configure({ drm: { clearKeys: ch.clearKeys } });
-        }
-        await player.load(buildProxyUrl(ch));
-        if (isMainPlayer && state.shakaInstance !== player) return;
-        if (onManifestReady) onManifestReady();
-        videoEl.play().catch(() => {});
-        if (isMainPlayer) {
-          const tracks = player.getVariantTracks();
-          const heights = [...new Set(tracks.map((t) => t.height).filter(Boolean))].sort((a, b) => b - a);
-          if (heights.length > 1) {
-            els.qualitySelect.innerHTML = '<option value="auto">Quality: Auto</option>';
-            heights.forEach((h) => {
-              const opt = document.createElement('option');
-              opt.value = String(h);
-              opt.textContent = `${h}p`;
-              els.qualitySelect.appendChild(opt);
-            });
-            els.qualitySelect.classList.remove('hidden');
-          }
-          const langs = player.getAudioLanguages();
-          if (langs.length > 1) {
-            els.audioTrackSelect.innerHTML = '';
-            langs.forEach((l) => {
-              const opt = document.createElement('option');
-              opt.value = l;
-              opt.textContent = `🔊 ${l.toUpperCase()}`;
-              els.audioTrackSelect.appendChild(opt);
-            });
-            els.audioTrackSelect.classList.remove('hidden');
+        } catch {
+          player.destroy().catch(() => {});
+          if (!isMainPlayer || state.shakaInstance === player) {
+            if (onFail) onFail(true);
           }
         }
-      } catch {
-        player.destroy().catch(() => {});
+      })
+      .catch(() => {
         if (!isMainPlayer || state.shakaInstance === player) {
           if (onFail) onFail(true);
         }
-      }
-    }).catch(() => {
-      if (!isMainPlayer || state.shakaInstance === player) {
-        if (onFail) onFail(true);
-      }
-    });
+      });
     return null;
   }
 
@@ -306,6 +309,22 @@ function attachStream(videoEl, ch, mode, onFail, isMainPlayer = false, onManifes
     hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
       if (isMainPlayer) populateHlsTracks(hls);
     });
+    if (isMainPlayer) {
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_, data) => {
+        if (state.hindiDubEnabled && data?.subtitleTracks?.length > 0 && hls.subtitleTrack === -1) {
+          hls.subtitleTrack = 0;
+          attachTextTrackDubbing();
+        }
+      });
+      hls.on(Hls.Events.CUES_PARSED, (_, data) => {
+        if (!state.hindiDubEnabled || !data?.cues?.length) return;
+        const txt = data.cues.map((c) => c.text || '').join(' ').trim();
+        if (txt) {
+          dubLastEmbeddedCueAt = Date.now();
+          translateAndDubToHindi(txt);
+        }
+      });
+    }
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (data.fatal) {
         hls.destroy();
@@ -337,7 +356,7 @@ function addToRecentHistory(ch) {
     servers: ch.servers,
     quality: ch.quality || '',
   };
-  state.recentHistory = [entry, ...state.recentHistory.filter((x) => x.id !== ch.id)].slice(0, 12);
+  state.recentHistory = [entry, ...state.recentHistory.filter((x) => x.id !== ch.id)].slice(0, 10);
   localStorage.setItem('iptv_recent', JSON.stringify(state.recentHistory));
   renderRecentHistory();
 }
@@ -352,7 +371,7 @@ function renderRecentHistory() {
   state.recentHistory.forEach((ch) => {
     const btn = document.createElement('button');
     btn.className = 'recent-pill';
-    btn.innerHTML = `${ch.logo ? `<img src="${escapeHtml(logoProxyUrl(ch.logo))}" alt="" onerror="this.remove()" />` : ''}<span>${ch.countryFlag} ${escapeHtml(ch.name)}</span>`;
+    btn.innerHTML = `${ch.logo ? `<img src="${escapeHtml(logoProxyUrl(ch.logo))}" alt="" onerror="this.remove()" />` : ''}<span>${escapeHtml(ch.name)}</span>`;
     btn.onclick = () => playChannel(ch);
     els.recentHistoryList.appendChild(btn);
   });
@@ -399,7 +418,7 @@ async function handleAllServersFailed(ch, servers, sessionId, zapOnFail, mirrorA
       const data = await r.json();
       if (data.mirror && data.mirror.channel) {
         const mCh = data.mirror.channel;
-        setPlayerOverlay(`⚡ Switched to live mirror: ${mCh.countryFlag} ${mCh.name} (${data.mirror.latencyMs}ms)`);
+        setPlayerOverlay(`⚡ Switched to live mirror: ${mCh.name} (${data.mirror.latencyMs}ms)`);
         playChannel(mCh, data.mirror.workingIndex || 0, zapOnFail, true);
         return;
       }
@@ -407,7 +426,7 @@ async function handleAllServersFailed(ch, servers, sessionId, zapOnFail, mirrorA
   }
 
   if (zapOnFail > 0 && zapOnFail < 5) {
-    setPlayerOverlay(`${ch.name} offline — auto-skipping to next channel...`);
+    setPlayerOverlay(`${ch.name} offline — skipping to next channel...`);
     zapChannel(1, zapOnFail + 1);
     return;
   }
@@ -429,155 +448,140 @@ async function handleAllServersFailed(ch, servers, sessionId, zapOnFail, mirrorA
       onClick: () => zapChannel(1, 1),
     },
   ];
-  setPlayerOverlay(`All ${servers.length} server(s) currently offline for ${ch.name}.`, actions);
+  setPlayerOverlay(`Could not start ${ch.name} after trying ${servers.length} server(s).`, actions);
 }
 
 function playServerAt(ch, serverIdx, sessionId, probeLatencyMs = null, zapOnFail = 0, mirrorAttempted = false) {
   if (sessionId !== state.playSessionId) return;
-  const servers = ch.servers && ch.servers.length > 0
-    ? ch.servers
-    : [{
-        url: ch.url,
-        sourceName: ch.sourceName,
-        userAgent: ch.userAgent,
-        referrer: ch.referrer,
-        cookie: ch.cookie || '',
-        manifestType: ch.manifestType || 'hls',
-        clearKeys: ch.clearKeys || null,
-      }];
+  const servers =
+    ch.servers && ch.servers.length > 0
+      ? ch.servers
+      : [
+          {
+            url: ch.url,
+            sourceName: ch.sourceName,
+            userAgent: ch.userAgent,
+            referrer: ch.referrer,
+            cookie: ch.cookie || '',
+            manifestType: ch.manifestType || 'hls',
+            clearKeys: ch.clearKeys || null,
+          },
+        ];
 
-  if (serverIdx >= servers.length) {
-    handleAllServersFailed(ch, servers, sessionId, zapOnFail, mirrorAttempted);
-    return;
-  }
+  const idx = Math.max(0, Math.min(serverIdx, servers.length - 1));
+  const srv = servers[idx];
+  state.currentServerIdx = idx;
+  populateServerSelect(ch, idx);
 
-  state.currentServerIdx = serverIdx;
-  const srv = servers[serverIdx];
-  const activeStream = {
+  const srvTag = servers.length > 1 ? `Server ${idx + 1}/${servers.length} (${srv.sourceName})` : srv.sourceName;
+  const latTag = probeLatencyMs ? ` • ⚡ ${probeLatencyMs}ms` : '';
+  const epgTag = ch.epg?.now ? ` • On Now: ${ch.epg.now}` : '';
+  els.npMeta.textContent = `🇮🇳 India • ${ch.group} • ${srvTag}${latTag}${epgTag}`;
+
+  destroyMainHls();
+  setPlayerOverlay(`Connecting to ${ch.name} (${srvTag})...`);
+
+  const activeCh = {
     ...ch,
     url: srv.url,
     userAgent: srv.userAgent,
     referrer: srv.referrer,
     cookie: srv.cookie || '',
-    manifestType: srv.manifestType || 'hls',
-    clearKeys: srv.clearKeys || null,
-    sourceName: srv.sourceName,
-  };
-  state.currentChannel = activeStream;
-
-  populateServerSelect(ch, serverIdx);
-  const latTxt = probeLatencyMs ? ` • ${probeLatencyMs}ms` : '';
-  const epgTxt = ch.epg?.now ? ` • On Now: ${ch.epg.now}` : '';
-  els.npMeta.textContent = `${ch.countryFlag} ${ch.countryName} • ${ch.group} • Server ${serverIdx + 1}/${servers.length} (${srv.sourceName}${latTxt})${epgTxt}`;
-
-  destroyMainHls();
-  setPlayerOverlay(
-    servers.length > 1
-      ? `⚡ Connecting Server ${serverIdx + 1}/${servers.length} (${srv.sourceName})...`
-      : `Connecting to ${srv.sourceName}...`
-  );
-
-  const clearStallTimer = () => {
-    if (state.stallTimer) {
-      clearTimeout(state.stallTimer);
-      state.stallTimer = null;
-    }
+    manifestType: srv.manifestType || ch.manifestType || 'hls',
+    clearKeys: srv.clearKeys || ch.clearKeys || null,
   };
 
-  const startMs = Date.now();
-  let failed = false;
-  const triggerNextServer = () => {
-    clearStallTimer();
-    if (failed || sessionId !== state.playSessionId) return;
-    failed = true;
-    fetch('/api/report-dead', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: srv.url }),
-    }).catch(() => {});
-    if (serverIdx + 1 < servers.length) {
-      setPlayerOverlay(`Server ${serverIdx + 1} unavailable — shifting to Server ${serverIdx + 2}/${servers.length}...`);
-      playServerAt(ch, serverIdx + 1, sessionId, null, zapOnFail, mirrorAttempted);
+  let manifestConfirmed = false;
+  let handledFailure = false;
+
+  const advanceOrFail = () => {
+    if (handledFailure || sessionId !== state.playSessionId) return;
+    handledFailure = true;
+    destroyMainHls();
+    if (idx + 1 < servers.length) {
+      playServerAt(ch, idx + 1, sessionId, null, zapOnFail, mirrorAttempted);
     } else {
       handleAllServersFailed(ch, servers, sessionId, zapOnFail, mirrorAttempted);
     }
   };
 
-  const armStallTimer = (ms = 9500) => {
-    clearStallTimer();
-    state.stallTimer = setTimeout(triggerNextServer, ms);
-  };
-  armStallTimer(9500);
-
-  const tryMode = state.proxyMode;
-  state.hlsInstance = attachStream(els.mainVideo, activeStream, tryMode, (wasProxy) => {
-    if (sessionId !== state.playSessionId) return;
-    if (tryMode === 'auto' && !wasProxy) {
-      setPlayerOverlay(`Retrying Server ${serverIdx + 1}/${servers.length} via proxy...`);
-      armStallTimer(9500);
-      state.hlsInstance = attachStream(els.mainVideo, activeStream, 'proxy', triggerNextServer, true, clearStallTimer);
-    } else {
-      triggerNextServer();
+  const markHealthy = () => {
+    manifestConfirmed = true;
+    if (state.stallTimer) {
+      clearTimeout(state.stallTimer);
+      state.stallTimer = null;
     }
-  }, true, clearStallTimer);
-
-  const markPlaying = () => {
-    if (sessionId !== state.playSessionId) return;
-    clearStallTimer();
-    const elapsed = Date.now() - startMs;
-    state.healthMap[ch.id] = { live: true, latencyMs: probeLatencyMs || elapsed };
     setPlayerOverlay('');
-    els.npMeta.textContent = `● LIVE • ${ch.countryFlag} ${ch.countryName} • Server ${serverIdx + 1}/${servers.length} (${srv.sourceName})${epgTxt}`;
-    fetch('/api/report-ok', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: srv.url, latencyMs: probeLatencyMs || elapsed }),
-    }).catch(() => {});
+    state.healthMap[ch.id] = { live: true, latencyMs: probeLatencyMs || 200 };
+    updateStreamStats();
   };
 
-  els.mainVideo.onloadeddata = () => {
-    if (sessionId === state.playSessionId) clearStallTimer();
+  const effectiveMode = state.proxyMode;
+  const startPlayback = (mode) => {
+    if (sessionId !== state.playSessionId) return;
+    destroyMainHls();
+    manifestConfirmed = false;
+    state.stallTimer = setTimeout(() => {
+      if (!manifestConfirmed && sessionId === state.playSessionId) {
+        if (mode === 'direct' && effectiveMode === 'auto') {
+          startPlayback('proxy');
+        } else {
+          advanceOrFail();
+        }
+      }
+    }, mode === 'direct' ? 4500 : 7500);
+
+    state.hlsInstance = attachStream(
+      els.mainVideo,
+      activeCh,
+      mode,
+      (usedProxy) => {
+        if (sessionId !== state.playSessionId) return;
+        if (!usedProxy && effectiveMode === 'auto') {
+          setPlayerOverlay(`Retrying ${ch.name} via proxy...`);
+          startPlayback('proxy');
+        } else {
+          advanceOrFail();
+        }
+      },
+      true,
+      markHealthy
+    );
   };
-  els.mainVideo.oncanplay = () => {
-    if (sessionId === state.playSessionId) clearStallTimer();
-  };
-  els.mainVideo.onplaying = markPlaying;
+
+  const initialMode = effectiveMode === 'auto' ? 'direct' : effectiveMode;
+  startPlayback(initialMode);
 }
 
 let osdTimer = null;
 function showTvOsd(ch) {
-  const chNum = state.channels.findIndex((x) => x.id === ch.id);
-  const numStr = chNum >= 0 ? `#${String(chNum + 1).padStart(2, '0')}` : 'TV';
   const srvCount = ch.servers ? ch.servers.length : 1;
   els.tvOsd.innerHTML = `
-    <span class="tv-osd-num">${numStr}</span>
+    ${ch.logo ? `<img src="${escapeHtml(logoProxyUrl(ch.logo))}" alt="" onerror="this.remove()" />` : ''}
     <div>
-      <div class="tv-osd-name">${ch.countryFlag} ${escapeHtml(ch.name)}</div>
+      <div class="tv-osd-name">🇮🇳 ${escapeHtml(ch.name)}</div>
       <div class="tv-osd-sub">${escapeHtml(ch.group)} • ${srvCount} server(s)</div>
     </div>
   `;
   els.tvOsd.classList.remove('hidden');
   clearTimeout(osdTimer);
-  osdTimer = setTimeout(() => els.tvOsd.classList.add('hidden'), 2800);
+  osdTimer = setTimeout(() => els.tvOsd.classList.add('hidden'), 2600);
 }
 
 async function playChannel(ch, forcedServerIdx = null, zapOnFail = 0, mirrorAttempted = false) {
-  if (state.multiViewActive) {
-    exitMultiView();
-  }
   const sessionId = ++state.playSessionId;
   state.currentChannel = ch;
   els.playerPlaceholder.classList.add('hidden');
   els.npTitle.textContent = ch.name;
-  els.copyUrlBtn.disabled = false;
   els.copyChannelLinkBtn.disabled = false;
   els.pipBtn.disabled = false;
-  els.recordBtn.disabled = false;
   addToRecentHistory(ch);
+
   const channelUrl = new URL(location.href);
   channelUrl.searchParams.set('channel', ch.id);
   history.replaceState(null, '', channelUrl);
   showTvOsd(ch);
+
   if (window.matchMedia('(max-width: 600px)').matches) {
     requestAnimationFrame(() => els.playerDock.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
@@ -589,11 +593,21 @@ async function playChannel(ch, forcedServerIdx = null, zapOnFail = 0, mirrorAtte
     els.npLogo.classList.add('hidden');
   }
 
+  els.featuredBanner?.classList.add('hidden');
+  renderEpgDrawer(ch);
   renderChannelsGrid(false);
 
   const servers = ch.servers && ch.servers.length > 0 ? ch.servers : [];
   if (forcedServerIdx !== null) {
     playServerAt(ch, forcedServerIdx, sessionId, null, zapOnFail, mirrorAttempted);
+    scheduleNeighborWarmup(ch);
+    return;
+  }
+
+  const prewarmed = state.prewarmedServers[ch.id];
+  if (prewarmed && typeof prewarmed.workingIndex === 'number') {
+    playServerAt(ch, prewarmed.workingIndex, sessionId, prewarmed.latencyMs || null, zapOnFail, mirrorAttempted);
+    scheduleNeighborWarmup(ch);
     return;
   }
 
@@ -608,6 +622,7 @@ async function playChannel(ch, forcedServerIdx = null, zapOnFail = 0, mirrorAtte
       if (sessionId !== state.playSessionId) return;
       const data = await r.json();
       playServerAt(ch, data.workingIndex || 0, sessionId, data.latencyMs || null, zapOnFail, mirrorAttempted);
+      scheduleNeighborWarmup(ch);
       return;
     } catch {
       if (sessionId !== state.playSessionId) return;
@@ -615,127 +630,174 @@ async function playChannel(ch, forcedServerIdx = null, zapOnFail = 0, mirrorAtte
   }
 
   playServerAt(ch, 0, sessionId, null, zapOnFail, mirrorAttempted);
+  scheduleNeighborWarmup(ch);
 }
 
-function enterMultiView() {
-  const list = [...state.selectedChannels.values()].slice(0, 4);
-  if (list.length === 0) {
-    alert('Select 1 to 4 channels using the "+ Select" button on channel cards first!');
-    return;
-  }
-  destroyMainHls();
-  els.mainVideo.pause();
-  els.singlePlayerWrap.classList.add('hidden');
-  els.multiViewWrap.classList.remove('hidden');
-  state.multiViewActive = true;
+let warmupTimer = null;
+function scheduleNeighborWarmup(currentCh) {
+  clearTimeout(warmupTimer);
+  warmupTimer = setTimeout(async () => {
+    const idx = state.channels.findIndex((c) => c.id === currentCh.id);
+    if (idx === -1 || state.channels.length < 2) return;
+    const neighbors = [
+      state.channels[(idx + 1) % state.channels.length],
+      state.channels[(idx - 1 + state.channels.length) % state.channels.length],
+    ].filter((n) => n && n.id !== currentCh.id && !state.prewarmedServers[n.id]);
 
-  state.mvHlsInstances.forEach((h) => h && h.destroy());
-  state.mvHlsInstances = [];
-  els.multiViewGrid.innerHTML = '';
-
-  list.forEach((ch) => {
-    const cell = document.createElement('div');
-    cell.className = 'mv-cell';
-    const video = document.createElement('video');
-    video.controls = true;
-    video.autoplay = true;
-    video.muted = true;
-    video.playsInline = true;
-
-    const label = document.createElement('div');
-    label.className = 'mv-label';
-    label.innerHTML = `<span>${ch.countryFlag} ${escapeHtml(ch.name)}</span><span class="count-badge">${escapeHtml(ch.group)}</span>`;
-
-    cell.appendChild(video);
-    cell.appendChild(label);
-    els.multiViewGrid.appendChild(cell);
-
-    const hls = attachStream(video, ch, 'proxy', null);
-    state.mvHlsInstances.push(hls);
-  });
+    for (const n of neighbors) {
+      const srvs = n.servers || [];
+      if (srvs.length === 0) continue;
+      try {
+        const r = await fetch('/api/probe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ servers: srvs }),
+        });
+        const data = await r.json();
+        state.prewarmedServers[n.id] = {
+          workingIndex: data.workingIndex || 0,
+          latencyMs: data.latencyMs || null,
+        };
+        if (data.latencyMs) {
+          state.healthMap[n.id] = { live: true, latencyMs: data.latencyMs };
+        }
+      } catch {}
+    }
+  }, 1500);
 }
 
-function exitMultiView() {
-  state.mvHlsInstances.forEach((h) => h && h.destroy());
-  state.mvHlsInstances = [];
-  els.multiViewGrid.innerHTML = '';
-  els.multiViewWrap.classList.add('hidden');
-  els.singlePlayerWrap.classList.remove('hidden');
-  state.multiViewActive = false;
-}
-
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function renderSidebarCountries() {
-  if (!state.meta) return;
-  const filter = els.countrySearchInput.value.trim().toLowerCase();
-  const countries = state.meta.countries;
-
-  // Popular pills
-  els.popularCountries.innerHTML = '';
-  POPULAR_CODES.forEach((code) => {
-    const c = countries.find((x) => x.code === code);
-    if (!c) return;
-    const btn = document.createElement('button');
-    btn.className = `pill-btn ${state.selectedCountries.has(code) ? 'active' : ''}`;
-    btn.textContent = `${c.flag} ${c.code}`;
-    btn.onclick = () => toggleCountry(code);
-    els.popularCountries.appendChild(btn);
-  });
-
-  // Full list
-  els.countryList.innerHTML = '';
-  const filtered = filter
-    ? countries.filter((c) => c.name.toLowerCase().includes(filter) || c.code.toLowerCase().includes(filter))
-    : countries;
-
-  filtered.forEach((c) => {
-    const row = document.createElement('div');
-    row.className = `country-item ${state.selectedCountries.has(c.code) ? 'selected' : ''}`;
-    row.innerHTML = `
-      <div class="country-left">
-        <input type="checkbox" ${state.selectedCountries.has(c.code) ? 'checked' : ''} />
-        <span>${c.flag}</span>
-        <span class="country-name">${escapeHtml(c.name)}</span>
-      </div>
-      <span class="count-badge">${c.count}</span>
-    `;
-    row.onclick = (e) => {
-      e.preventDefault();
-      toggleCountry(c.code);
-    };
-    els.countryList.appendChild(row);
-  });
-}
-
-function renderSidebarGroups() {
-  if (!state.meta) return;
+function renderCategoryTabs() {
+  if (!state.meta || !els.groupList) return;
   els.groupList.innerHTML = '';
-  state.meta.groups.slice(0, 40).forEach((g) => {
+  state.meta.groups.slice(0, 32).forEach((g) => {
     const btn = document.createElement('button');
     btn.className = `pill-btn ${state.selectedGroups.has(g.name) ? 'active' : ''}`;
     btn.textContent = `${g.name} (${g.count})`;
     btn.onclick = () => {
       if (state.selectedGroups.has(g.name)) state.selectedGroups.delete(g.name);
       else state.selectedGroups.add(g.name);
-      renderSidebarGroups();
+      renderCategoryTabs();
       fetchChannels(true);
     };
     els.groupList.appendChild(btn);
   });
 }
 
-function toggleCountry(code) {
-  if (state.selectedCountries.has(code)) state.selectedCountries.delete(code);
-  else state.selectedCountries.add(code);
-  renderSidebarCountries();
-  fetchChannels(true);
+function formatEpgTime(ms) {
+  if (!ms) return '';
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function saveEpgReminders() {
+  localStorage.setItem('iptv_epg_reminders', JSON.stringify(state.epgReminders));
+}
+
+function renderEpgDrawer(ch) {
+  if (!els.epgGuideBtn || !els.epgDrawer || !els.epgDrawerList) return;
+  const upcoming = ch?.epg?.upcoming;
+  if (!upcoming || upcoming.length === 0) {
+    els.epgGuideBtn.classList.add('hidden');
+    els.epgDrawer.classList.add('hidden');
+    return;
+  }
+  els.epgGuideBtn.classList.remove('hidden');
+  els.epgDrawerTitle.textContent = `📺 ${ch.name} — On Now & Next`;
+  els.epgDrawerList.innerHTML = '';
+  upcoming.forEach((slot, idx) => {
+    const isNow = idx === 0;
+    const card = document.createElement('div');
+    card.className = `epg-slot ${isNow ? 'is-now' : ''}`;
+    const timeRange = `${formatEpgTime(slot.startMs)} – ${formatEpgTime(slot.endMs)}`;
+    const badge = isNow ? '<span>● ON NOW</span>' : idx === 1 ? '<span>UP NEXT</span>' : '<span>LATER</span>';
+    const bar = isNow && typeof ch.epg.progress === 'number'
+      ? `<div class="epg-progress"><div class="epg-progress-fill" style="width:${ch.epg.progress}%"></div></div>`
+      : '';
+    card.innerHTML = `
+      <div class="epg-slot-time"><span>${timeRange}</span>${badge}</div>
+      <div class="epg-slot-title">${escapeHtml(slot.title)}</div>
+      ${bar}
+    `;
+    if (!isNow && slot.startMs > Date.now()) {
+      const remKey = `${ch.id}::${slot.startMs}`;
+      const isSet = state.epgReminders.some((r) => r.key === remKey);
+      const remBtn = document.createElement('button');
+      remBtn.type = 'button';
+      remBtn.className = `epg-remind-btn ${isSet ? 'active' : ''}`;
+      remBtn.textContent = isSet ? '✓ Auto-Switch Set' : '🔔 Auto-Switch';
+      remBtn.onclick = () => {
+        const existingIdx = state.epgReminders.findIndex((r) => r.key === remKey);
+        if (existingIdx !== -1) {
+          state.epgReminders.splice(existingIdx, 1);
+        } else {
+          state.epgReminders.push({
+            key: remKey,
+            channelId: ch.id,
+            channelName: ch.name,
+            channel: { ...ch },
+            title: slot.title,
+            startMs: slot.startMs,
+          });
+        }
+        saveEpgReminders();
+        renderEpgDrawer(ch);
+      };
+      card.appendChild(remBtn);
+    }
+    els.epgDrawerList.appendChild(card);
+  });
+}
+
+setInterval(() => {
+  if (!state.epgReminders.length) return;
+  const now = Date.now();
+  const due = state.epgReminders.filter((r) => r.startMs <= now);
+  if (due.length === 0) return;
+  state.epgReminders = state.epgReminders.filter((r) => r.startMs > now);
+  saveEpgReminders();
+  const target = due[due.length - 1];
+  if (target?.channel) {
+    setPlayerOverlay(`🔔 Starting now: ${target.title} on ${target.channelName}`);
+    playChannel(target.channel);
+  }
+}, 5000);
+
+let featuredPool = [];
+let featuredIdx = 0;
+
+function renderFeaturedBanner() {
+  if (!els.featuredBanner || state.currentChannel) return;
+  featuredPool = state.channels.filter((c) => c.epg?.now || c.logo).slice(0, 12);
+  if (featuredPool.length === 0) {
+    els.featuredBanner.classList.add('hidden');
+    return;
+  }
+  const ch = featuredPool[featuredIdx % featuredPool.length];
+  els.featuredName.textContent = ch.name;
+  if (ch.epg?.now) {
+    const nextTxt = ch.epg.next ? ` • Next: ${ch.epg.next}` : '';
+    els.featuredEpg.textContent = `On Now: ${ch.epg.now}${nextTxt}`;
+    els.featuredProgressWrap.classList.remove('hidden');
+    els.featuredProgressFill.style.width = `${ch.epg.progress || 0}%`;
+  } else {
+    els.featuredEpg.textContent = `${ch.group || 'Hindi Live TV'} • ${ch.servers?.length || 1} server(s)`;
+    els.featuredProgressWrap.classList.add('hidden');
+  }
+  if (ch.logo) {
+    els.featuredLogo.src = logoProxyUrl(ch.logo);
+    els.featuredLogo.classList.remove('hidden');
+    els.featuredLogoFallback.classList.add('hidden');
+    els.featuredLogo.onerror = () => {
+      els.featuredLogo.classList.add('hidden');
+      els.featuredLogoFallback.textContent = getInitials(ch.name);
+      els.featuredLogoFallback.classList.remove('hidden');
+    };
+  } else {
+    els.featuredLogo.classList.add('hidden');
+    els.featuredLogoFallback.textContent = getInitials(ch.name);
+    els.featuredLogoFallback.classList.remove('hidden');
+  }
+  els.featuredWatchBtn.onclick = () => playChannel(ch);
+  els.featuredBanner.classList.remove('hidden');
 }
 
 function renderSearchChips() {
@@ -751,7 +813,6 @@ function renderSearchChips() {
     };
     els.searchChips.appendChild(chip);
   });
-
   const hasAny = state.searchChips.length > 0 || els.searchInput.value.trim().length > 0;
   els.clearSearchBtn.classList.toggle('hidden', !hasAny);
 }
@@ -808,71 +869,97 @@ function renderSearchSuggestions(channels) {
   }
 
   matches.forEach((channel, index) => {
-    const option = document.createElement('button');
-    option.type = 'button';
-    option.id = `search-suggestion-${index}`;
-    option.className = 'search-suggestion';
-    option.setAttribute('role', 'option');
-    option.setAttribute('aria-selected', 'false');
-    option.setAttribute('aria-label', `${channel.name}, ${channel.countryName}, ${channel.group}`);
-    option.addEventListener('mousedown', (event) => event.preventDefault());
-    option.addEventListener('click', () => {
-      hideSearchSuggestions();
-      els.searchInput.blur();
-      playChannel(channel);
-    });
-    option.addEventListener('mouseenter', () => setActiveSearchSuggestion(index));
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.id = `search-suggestion-${index}`;
+    item.className = 'search-suggestion';
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', 'false');
 
     if (channel.logo) {
-      const logo = document.createElement('img');
-      logo.src = logoProxyUrl(channel.logo);
-      logo.alt = '';
-      logo.loading = 'lazy';
-      logo.onerror = () => logo.remove();
-      option.appendChild(logo);
+      const img = document.createElement('img');
+      img.src = logoProxyUrl(channel.logo);
+      img.alt = '';
+      img.loading = 'lazy';
+      img.onerror = () => {
+        const ph = document.createElement('div');
+        ph.className = 'search-suggestion-placeholder';
+        ph.textContent = getInitials(channel.name);
+        img.replaceWith(ph);
+      };
+      item.appendChild(img);
     } else {
-      const placeholder = document.createElement('span');
-      placeholder.className = 'search-suggestion-placeholder';
-      placeholder.textContent = '📺';
-      option.appendChild(placeholder);
+      const ph = document.createElement('div');
+      ph.className = 'search-suggestion-placeholder';
+      ph.textContent = getInitials(channel.name);
+      item.appendChild(ph);
     }
 
-    const details = document.createElement('span');
+    const details = document.createElement('div');
     details.className = 'search-suggestion-details';
-    const name = document.createElement('span');
-    name.className = 'search-suggestion-name';
-    name.textContent = channel.name;
+
+    const title = document.createElement('span');
+    title.className = 'search-suggestion-name';
+    title.textContent = channel.name;
+
     const meta = document.createElement('span');
     meta.className = 'search-suggestion-meta';
-    meta.textContent = `${channel.countryFlag || ''} ${channel.countryName || ''} · ${channel.group || 'General'}`;
-    details.append(name, meta);
-    option.appendChild(details);
-    els.searchSuggestions.appendChild(option);
+    const srvCount = channel.servers?.length || 1;
+    meta.textContent = `${channel.group || 'Live TV'} • ${srvCount} server${srvCount > 1 ? 's' : ''}${channel.epg?.now ? ` • ▶ ${channel.epg.now}` : ''}`;
+
+    details.append(title, meta);
+    item.appendChild(details);
+    item.addEventListener('pointerdown', (e) => e.preventDefault());
+    item.addEventListener('click', () => selectSearchSuggestion(channel));
+    els.searchSuggestions.appendChild(item);
   });
 
   els.searchSuggestions.classList.remove('hidden');
   els.searchInput.setAttribute('aria-expanded', 'true');
 }
 
+function selectSearchSuggestion(channel) {
+  els.searchInput.value = channel.name;
+  hideSearchSuggestions();
+  renderSearchChips();
+  fetchChannels(true);
+  playChannel(channel);
+}
+
 function renderActiveFilterChips() {
   els.activeFilterChips.innerHTML = '';
 
-  state.selectedCountries.forEach((code) => {
-    const c = state.meta?.countries.find((x) => x.code === code);
+  state.selectedGroups.forEach((g) => {
     const chip = document.createElement('span');
-    chip.className = 'filter-chip';
-    chip.innerHTML = `${c ? c.flag + ' ' + escapeHtml(c.name) : code} <button>✕</button>`;
-    chip.querySelector('button').onclick = () => toggleCountry(code);
+    chip.className = 'active-chip';
+    chip.innerHTML = `${escapeHtml(g)} <button>✕</button>`;
+    chip.querySelector('button').onclick = () => {
+      state.selectedGroups.delete(g);
+      renderCategoryTabs();
+      fetchChannels(true);
+    };
     els.activeFilterChips.appendChild(chip);
   });
 
-  state.selectedGroups.forEach((grp) => {
+  if (state.favoritesOnly) {
     const chip = document.createElement('span');
-    chip.className = 'filter-chip';
-    chip.innerHTML = `🏷 ${escapeHtml(grp)} <button>✕</button>`;
+    chip.className = 'active-chip';
+    chip.innerHTML = `★ Favorites <button>✕</button>`;
     chip.querySelector('button').onclick = () => {
-      state.selectedGroups.delete(grp);
-      renderSidebarGroups();
+      state.favoritesOnly = false;
+      if (els.favoritesOnlyCheckbox) els.favoritesOnlyCheckbox.checked = false;
+      fetchChannels(true);
+    };
+    els.activeFilterChips.appendChild(chip);
+  }
+
+  state.searchChips.forEach((term, idx) => {
+    const chip = document.createElement('span');
+    chip.className = 'active-chip';
+    chip.innerHTML = `🔍 ${escapeHtml(term)} <button>✕</button>`;
+    chip.querySelector('button').onclick = () => {
+      state.searchChips.splice(idx, 1);
+      renderSearchChips();
       fetchChannels(true);
     };
     els.activeFilterChips.appendChild(chip);
@@ -932,14 +1019,13 @@ function renderChannelsGrid(append = false) {
       e.stopPropagation();
       if (state.selectedChannels.has(ch.id)) state.selectedChannels.delete(ch.id);
       else state.selectedChannels.set(ch.id, ch);
-      els.selectedCountBadge.textContent = String(state.selectedChannels.size);
       renderChannelsGrid(false);
     };
 
     const favBtn = document.createElement('button');
     favBtn.className = `card-pill-btn ${isFav ? 'fav-active' : ''}`;
     favBtn.textContent = isFav ? '★' : '☆';
-    favBtn.title = 'Favorite';
+    favBtn.title = isFav ? 'Remove from Favorites' : 'Add to Favorites';
     favBtn.onclick = (e) => {
       e.stopPropagation();
       if (state.favorites.has(ch.id)) state.favorites.delete(ch.id);
@@ -953,6 +1039,14 @@ function renderChannelsGrid(append = false) {
     topActions.appendChild(favBtn);
     thumb.appendChild(topActions);
 
+    if (isPlaying) {
+      const eq = document.createElement('div');
+      eq.className = 'eq-bars';
+      eq.title = 'Now Playing';
+      eq.innerHTML = '<span></span><span></span><span></span>';
+      thumb.appendChild(eq);
+    }
+
     const body = document.createElement('div');
     body.className = 'card-body';
     const srvCount = ch.servers ? ch.servers.length : 1;
@@ -964,14 +1058,19 @@ function renderChannelsGrid(append = false) {
         ? `<span class="health-badge health-live">🟢 ${hInfo.latencyMs}ms</span>`
         : `<span class="health-badge health-dead">🔴</span>`
       : '';
+    const epgProgress =
+      typeof ch.epg?.progress === 'number'
+        ? `<div class="epg-progress"><div class="epg-progress-fill" style="width:${ch.epg.progress}%"></div></div>`
+        : '';
     const epgHtml = ch.epg?.now
-      ? `<div class="card-epg" title="On Now: ${escapeHtml(ch.epg.now)}">▶ ${escapeHtml(ch.epg.now)}</div>`
+      ? `<div class="card-epg" title="On Now: ${escapeHtml(ch.epg.now)}">▶ ${escapeHtml(ch.epg.now)}</div>${epgProgress}`
       : '';
+
     body.innerHTML = `
       <div class="card-title" title="${escapeHtml(ch.name)}">${escapeHtml(ch.name)}${qBadge}</div>
       ${epgHtml}
       <div class="card-meta">
-        <span>${ch.countryFlag} ${escapeHtml(ch.countryCode)}${srvBadge}${hBadge}</span>
+        <span>🇮🇳 IN${srvBadge}${hBadge}</span>
         <span class="card-group" title="${escapeHtml(ch.group)}">${escapeHtml(ch.group)}</span>
       </div>
     `;
@@ -986,10 +1085,23 @@ function renderChannelsGrid(append = false) {
   els.loadMoreBtn.classList.toggle('hidden', state.channels.length >= state.totalMatched);
 }
 
+function showChannelSkeletons(count = 12) {
+  if (!els.channelGrid) return;
+  els.channelGrid.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < count; i++) {
+    const sk = document.createElement('div');
+    sk.className = 'skeleton-card';
+    frag.appendChild(sk);
+  }
+  els.channelGrid.appendChild(frag);
+}
+
 async function fetchChannels(reset = true) {
   if (reset) {
     state.offset = 0;
     state.channels = [];
+    showChannelSkeletons();
   }
 
   const allQueries = [...state.searchChips];
@@ -1003,9 +1115,6 @@ async function fetchChannels(reset = true) {
   });
   const suggestionQuery = els.searchInput.value.trim();
 
-  if (state.selectedCountries.size > 0) {
-    params.set('countries', [...state.selectedCountries].join(','));
-  }
   if (state.selectedGroups.size > 0) {
     params.set('groups', [...state.selectedGroups].join(','));
   }
@@ -1041,12 +1150,18 @@ async function fetchChannels(reset = true) {
 
   const res = await fetch(`/api/channels?${params.toString()}`);
   const data = await res.json();
+  data.items.forEach((item) => {
+    if (item.health && !state.healthMap[item.id]) {
+      state.healthMap[item.id] = item.health;
+    }
+  });
   state.totalMatched = data.total;
   state.channels = reset ? data.items : [...state.channels, ...data.items];
   state.offset = state.channels.length;
 
   renderActiveFilterChips();
   renderChannelsGrid(!reset);
+  if (reset) renderFeaturedBanner();
   if (suggestionQuery === els.searchInput.value.trim()) {
     renderSearchSuggestions(data.items);
   }
@@ -1056,10 +1171,9 @@ async function fetchMeta() {
   const res = await fetch('/api/meta');
   state.meta = await res.json();
   const activeCount = state.meta.sources.filter((s) => s.enabled && !s.error).length;
-  els.statusText.textContent = `${state.meta.totalChannels.toLocaleString()} live channels • ${state.meta.countries.length} countries • ${activeCount} auto-sources`;
-  els.sourcesBtn.textContent = `⚡ Auto (${activeCount})`;
-  renderSidebarCountries();
-  renderSidebarGroups();
+  els.statusText.textContent = `${state.meta.totalChannels.toLocaleString()} Hindi & English channels • ${activeCount} sources`;
+  els.sourcesBtn.textContent = `⚡ Sources (${activeCount})`;
+  renderCategoryTabs();
   renderSourcesModal();
 }
 
@@ -1067,44 +1181,65 @@ function renderSourcesModal() {
   if (!state.meta) return;
   els.sourcesList.innerHTML = '';
   state.meta.sources.forEach((src) => {
-    const row = document.createElement('div');
-    row.className = 'source-row';
-    const statusBadge = src.error
-      ? `<span class="count-badge" style="color:#f87171">Offline</span>`
-      : `<span class="count-badge" style="color:#4ade80">✓ Auto-Active</span>`;
-    row.innerHTML = `
-      <div class="source-info">
-        <div class="source-name">${escapeHtml(src.name)} <span class="count-badge">${src.count.toLocaleString()} ch</span></div>
-        <div class="source-url">${escapeHtml(src.url)}</div>
+    const item = document.createElement('div');
+    item.className = 'source-item';
+    item.innerHTML = `
+      <div class="source-item-info">
+        <div class="source-item-name">${escapeHtml(src.name)}</div>
+        <div class="source-item-url">${escapeHtml(src.url)}</div>
+        <div class="source-item-meta">${src.error ? `⚠️ ${escapeHtml(src.error)}` : `${src.count} entries`}</div>
       </div>
-      ${statusBadge}
+      <div class="source-item-actions">
+        <input type="checkbox" ${src.enabled ? 'checked' : ''} title="Enable/Disable" />
+        ${src.builtin ? '' : '<button class="btn btn-sm btn-secondary">🗑</button>'}
+      </div>
     `;
-    els.sourcesList.appendChild(row);
+    const cb = item.querySelector('input[type="checkbox"]');
+    cb.onchange = async () => {
+      await fetch('/api/sources/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: src.id, enabled: cb.checked }),
+      });
+      await fetchMeta();
+      await fetchChannels(true);
+    };
+    const delBtn = item.querySelector('button');
+    if (delBtn) {
+      delBtn.onclick = async () => {
+        await fetch('/api/sources/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: src.id }),
+        });
+        await fetchMeta();
+        await fetchChannels(true);
+      };
+    }
+    els.sourcesList.appendChild(item);
   });
 }
 
-// Event listeners
-let searchTimer = null;
+// Search events
+let searchDebounce = null;
 els.searchInput.addEventListener('input', () => {
-  const val = els.searchInput.value;
-  if (val.includes(',')) {
-    const parts = val.split(',');
-    const completed = parts.slice(0, -1).map((s) => s.trim()).filter(Boolean);
-    if (completed.length > 0) {
-      completed.forEach((t) => {
-        if (!state.searchChips.includes(t)) state.searchChips.push(t);
-      });
-      els.searchInput.value = parts[parts.length - 1].trimStart();
-      renderSearchChips();
-    }
-  }
   renderSearchChips();
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => fetchChannels(true), 160);
+  if (els.searchInput.value.trim().length < 2) {
+    hideSearchSuggestions();
+  }
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(() => fetchChannels(true), 220);
 });
 
-els.searchInput.addEventListener('focus', () => renderSearchSuggestions(state.channels));
-els.searchInput.addEventListener('blur', () => setTimeout(hideSearchSuggestions, 120));
+els.searchInput.addEventListener('focus', () => {
+  if (els.searchInput.value.trim().length >= 2) {
+    renderSearchSuggestions(state.channels);
+  }
+});
+
+els.searchInput.addEventListener('blur', () => {
+  setTimeout(hideSearchSuggestions, 120);
+});
 
 els.searchInput.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown' && !els.searchSuggestions.classList.contains('hidden')) {
@@ -1114,29 +1249,30 @@ els.searchInput.addEventListener('keydown', (e) => {
   }
   if (e.key === 'ArrowUp' && !els.searchSuggestions.classList.contains('hidden')) {
     e.preventDefault();
-    setActiveSearchSuggestion(activeSearchSuggestion < 0 ? searchSuggestions.length - 1 : activeSearchSuggestion - 1);
+    setActiveSearchSuggestion(activeSearchSuggestion <= 0 ? searchSuggestions.length - 1 : activeSearchSuggestion - 1);
     return;
   }
   if (e.key === 'Escape' && !els.searchSuggestions.classList.contains('hidden')) {
+    e.preventDefault();
     hideSearchSuggestions();
     return;
   }
-  if (e.key === 'Enter' && activeSearchSuggestion >= 0) {
+  if (e.key === 'Enter' && activeSearchSuggestion >= 0 && searchSuggestions[activeSearchSuggestion]) {
     e.preventDefault();
-    const channel = searchSuggestions[activeSearchSuggestion];
-    hideSearchSuggestions();
-    els.searchInput.blur();
-    playChannel(channel);
+    selectSearchSuggestion(searchSuggestions[activeSearchSuggestion]);
     return;
   }
-  if (e.key === 'Enter' && els.searchInput.value.trim()) {
+  if (e.key === 'Enter' || e.key === ',') {
     e.preventDefault();
-    const term = els.searchInput.value.trim();
-    if (!state.searchChips.includes(term)) state.searchChips.push(term);
+    const val = els.searchInput.value.trim().replace(/,$/, '');
+    if (val && !state.searchChips.includes(val)) {
+      state.searchChips.push(val);
+    }
     els.searchInput.value = '';
+    hideSearchSuggestions();
     renderSearchChips();
     fetchChannels(true);
-  } else if (e.key === 'Backspace' && !els.searchInput.value && state.searchChips.length > 0) {
+  } else if (e.key === 'Backspace' && els.searchInput.value === '' && state.searchChips.length > 0) {
     state.searchChips.pop();
     renderSearchChips();
     fetchChannels(true);
@@ -1146,177 +1282,150 @@ els.searchInput.addEventListener('keydown', (e) => {
 els.clearSearchBtn.onclick = () => {
   state.searchChips = [];
   els.searchInput.value = '';
+  hideSearchSuggestions();
   renderSearchChips();
   fetchChannels(true);
 };
 
-els.countrySearchInput.addEventListener('input', renderSidebarCountries);
-els.mobileFiltersToggle.onclick = () => {
-  const isExpanded = els.sidebar.classList.toggle('filters-open');
-  els.mobileFiltersToggle.setAttribute('aria-expanded', String(isExpanded));
-  els.mobileFiltersToggle.querySelector('.mobile-filters-toggle-state').textContent = isExpanded ? 'Hide' : 'Show';
-};
-els.clearCountriesBtn.onclick = () => {
-  state.selectedCountries.clear();
-  renderSidebarCountries();
-  fetchChannels(true);
-};
-els.clearGroupsBtn.onclick = () => {
+// Sidebar, Favorites, Featured Banner & EPG Drawer
+els.clearGroupsBtn?.addEventListener('click', () => {
   state.selectedGroups.clear();
-  renderSidebarGroups();
+  renderCategoryTabs();
   fetchChannels(true);
-};
+});
 
-els.liveOnlyCheckbox.onchange = () => {
+els.favoritesOnlyCheckbox?.addEventListener('change', () => {
+  state.favoritesOnly = els.favoritesOnlyCheckbox.checked;
+  fetchChannels(true);
+});
+
+function syncMobileFiltersToggle() {
+  if (!els.mobileFiltersToggle || !els.sidebar) return;
+  const isOpen = els.sidebar.classList.contains('filters-open');
+  els.mobileFiltersToggle.setAttribute('aria-expanded', String(isOpen));
+  const stateLabel = els.mobileFiltersToggle.querySelector('.mobile-filters-toggle-state');
+  if (stateLabel) stateLabel.textContent = isOpen ? 'Hide' : 'Show';
+}
+
+els.mobileFiltersToggle?.addEventListener('click', () => {
+  els.sidebar?.classList.toggle('filters-open');
+  syncMobileFiltersToggle();
+});
+syncMobileFiltersToggle();
+
+els.featuredNextBtn?.addEventListener('click', () => {
+  featuredIdx++;
+  renderFeaturedBanner();
+});
+
+els.epgGuideBtn?.addEventListener('click', () => {
+  els.epgDrawer?.classList.toggle('hidden');
+});
+
+els.closeEpgBtn?.addEventListener('click', () => {
+  els.epgDrawer?.classList.add('hidden');
+});
+
+els.loadMoreBtn.onclick = () => fetchChannels(false);
+
+// Live Channel Scanner, Filters & Watchlists
+els.liveOnlyCheckbox?.addEventListener('change', () => {
   state.liveOnly = els.liveOnlyCheckbox.checked;
   renderChannelsGrid(false);
-};
+});
 
-els.scanLiveBtn.onclick = async () => {
-  if (state.channels.length === 0) return;
-  els.scanLiveBtn.disabled = true;
-  els.scanLiveBtn.textContent = 'Scanning...';
-  try {
-    const payload = state.channels.slice(0, 60).map((c) => ({ id: c.id, servers: c.servers }));
-    const r = await fetch('/api/probe-batch', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ channels: payload }),
-    });
-    const data = await r.json();
-    Object.assign(state.healthMap, data.results || {});
-    renderChannelsGrid(false);
-    const liveCount = Object.values(data.results || {}).filter((x) => x.live).length;
-    els.scanLiveBtn.textContent = `🩺 Scan (${liveCount}/${payload.length} live)`;
-  } catch {
-    els.scanLiveBtn.textContent = '🩺 Scan Visible Live';
-  } finally {
-    els.scanLiveBtn.disabled = false;
-  }
-};
+els.multiServerCheckbox?.addEventListener('change', () => {
+  state.multiServerOnly = els.multiServerCheckbox.checked;
+  fetchChannels(true);
+});
+
+els.hasLogoCheckbox?.addEventListener('change', () => {
+  state.hasLogoOnly = els.hasLogoCheckbox.checked;
+  fetchChannels(true);
+});
 
 function renderCollections() {
+  if (!els.collectionsList) return;
   els.collectionsList.innerHTML = '';
   const names = Object.keys(state.collections);
   if (names.length === 0) {
-    els.collectionsList.innerHTML = '<span class="muted" style="font-size:11.5px">Select channels &amp; click + New</span>';
+    els.collectionsList.innerHTML = '<span class="muted" style="font-size:11px">Select channels &amp; click + New</span>';
     return;
   }
   names.forEach((name) => {
     const btn = document.createElement('button');
     btn.className = `pill-btn ${state.activeCollection === name ? 'active' : ''}`;
-    btn.textContent = `📁 ${name} (${state.collections[name].length})`;
+    btn.textContent = `${name} (${state.collections[name].length})`;
     btn.onclick = () => {
       state.activeCollection = state.activeCollection === name ? '' : name;
       renderCollections();
       fetchChannels(true);
     };
+    btn.oncontextmenu = (e) => {
+      e.preventDefault();
+      if (confirm(`Delete watchlist "${name}"?`)) {
+        delete state.collections[name];
+        if (state.activeCollection === name) state.activeCollection = '';
+        localStorage.setItem('iptv_collections', JSON.stringify(state.collections));
+        renderCollections();
+        fetchChannels(true);
+      }
+    };
     els.collectionsList.appendChild(btn);
   });
 }
 
-els.newCollectionBtn.onclick = () => {
-  const ids = state.selectedChannels.size > 0
-    ? [...state.selectedChannels.keys()]
-    : state.currentChannel
-      ? [state.currentChannel.id]
-      : [];
-  if (ids.length === 0) {
-    alert('Select channels using "+ Select" (or play a channel) first to save a watchlist.');
+els.newCollectionBtn?.addEventListener('click', () => {
+  if (state.selectedChannels.size === 0) {
+    alert('Select 1 or more channels first using "+ Select" on channel cards.');
     return;
   }
-  const name = prompt('Watchlist name (e.g., Kids Hindi, Discovery):');
+  const name = prompt('Watchlist name (e.g. Weekend Sports, Hindi Movies):');
   if (!name || !name.trim()) return;
-  const clean = name.trim();
-  const prev = new Set(state.collections[clean] || []);
-  ids.forEach((id) => prev.add(id));
-  state.collections[clean] = [...prev];
+  state.collections[name.trim()] = [...state.selectedChannels.keys()];
   localStorage.setItem('iptv_collections', JSON.stringify(state.collections));
+  state.activeCollection = name.trim();
   renderCollections();
-};
+  fetchChannels(true);
+});
 
-els.qualitySelect.onchange = () => {
-  if (state.hlsInstance) {
-    state.hlsInstance.currentLevel = Number(els.qualitySelect.value);
-  } else if (state.shakaInstance) {
-    const val = els.qualitySelect.value;
-    if (val === 'auto') {
-      state.shakaInstance.configure({ abr: { enabled: true } });
-    } else {
-      const h = Number(val);
-      const track = state.shakaInstance.getVariantTracks().find((t) => t.height === h);
-      if (track) {
-        state.shakaInstance.configure({ abr: { enabled: false } });
-        state.shakaInstance.selectVariantTrack(track, true);
+renderCollections();
+
+els.scanLiveBtn?.addEventListener('click', async () => {
+  if (!state.channels.length) return;
+  els.scanLiveBtn.disabled = true;
+  const targets = state.channels.slice(0, 60);
+  let liveCount = 0;
+  for (let i = 0; i < targets.length; i += 15) {
+    const batch = targets.slice(i, i + 15);
+    els.scanLiveBtn.textContent = `⏳ Scanning ${Math.min(i + 15, targets.length)}/${targets.length}...`;
+    try {
+      const res = await fetch('/api/probe-batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          channels: batch.map((c) => ({ id: c.id, servers: c.servers || [{ url: c.url }] })),
+        }),
+      });
+      const data = await res.json();
+      if (data.results) {
+        Object.assign(state.healthMap, data.results);
       }
-    }
+      renderChannelsGrid(false);
+    } catch {}
   }
-};
+  liveCount = targets.filter((c) => state.healthMap[c.id]?.live).length;
+  els.scanLiveBtn.textContent = `🩺 ${liveCount}/${targets.length} Live`;
+  els.scanLiveBtn.disabled = false;
+});
 
-els.audioTrackSelect.onchange = () => {
-  if (state.hlsInstance) {
-    state.hlsInstance.audioTrack = Number(els.audioTrackSelect.value);
-  } else if (state.shakaInstance) {
-    state.shakaInstance.selectAudioLanguage(els.audioTrackSelect.value);
-  }
-};
-
-els.recordBtn.onclick = () => {
-  if (state.mediaRecorder && state.mediaRecorder.state === 'recording') {
-    state.mediaRecorder.stop();
-    els.recordBtn.classList.remove('btn-recording');
-    els.recordBtn.textContent = '⏺ Rec';
-    return;
-  }
-  try {
-    const stream = els.mainVideo.captureStream ? els.mainVideo.captureStream() : els.mainVideo.mozCaptureStream?.();
-    if (!stream) {
-      alert('Recording requires an active playing video stream.');
-      return;
-    }
-    state.recordedChunks = [];
-    const mr = new MediaRecorder(stream, { mimeType: 'video/webm' });
-    mr.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0) state.recordedChunks.push(ev.data);
-    };
-    mr.onstop = () => {
-      const blob = new Blob(state.recordedChunks, { type: 'video/webm' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${(state.currentChannel?.name || 'clip').replace(/[^a-z0-9]/gi, '_')}.webm`;
-      a.click();
-    };
-    mr.start(1000);
-    state.mediaRecorder = mr;
-    els.recordBtn.classList.add('btn-recording');
-    els.recordBtn.textContent = '⏹ Stop';
-  } catch (err) {
-    alert(`Cannot record this stream: ${err.message}`);
-  }
-};
-
-els.multiServerCheckbox.onchange = () => {
-  state.multiServerOnly = els.multiServerCheckbox.checked;
-  fetchChannels(true);
-};
-els.hasLogoCheckbox.onchange = () => {
-  state.hasLogoOnly = els.hasLogoCheckbox.checked;
-  fetchChannels(true);
-};
-els.favoritesOnlyCheckbox.onchange = () => {
-  state.favoritesOnly = els.favoritesOnlyCheckbox.checked;
-  fetchChannels(true);
-};
-
-els.loadMoreBtn.onclick = () => fetchChannels(false);
-
+// Channel zapping
 function zapChannel(delta, zapOnFail = 1) {
   if (state.channels.length === 0) return;
-  const idx = state.currentChannel
-    ? state.channels.findIndex((c) => c.id === state.currentChannel.id)
-    : -1;
-  const nextIdx = idx === -1 ? 0 : (idx + delta + state.channels.length) % state.channels.length;
-  playChannel(state.channels[nextIdx], null, zapOnFail);
+  let idx = state.channels.findIndex((c) => c.id === state.currentChannel?.id);
+  if (idx === -1) idx = 0;
+  else idx = (idx + delta + state.channels.length) % state.channels.length;
+  playChannel(state.channels[idx], null, zapOnFail);
 }
 
 els.prevChBtn.onclick = () => zapChannel(-1);
@@ -1330,33 +1439,53 @@ els.nextServerBtn.onclick = () => {
   playChannel(state.currentChannel, nextIdx);
 };
 
-els.pipBtn.onclick = async () => {
-  try {
-    if (document.pictureInPictureElement) {
-      await document.exitPictureInPicture();
-    } else if (els.mainVideo.requestPictureInPicture) {
-      await els.mainVideo.requestPictureInPicture();
+els.qualitySelect.onchange = () => {
+  if (state.hlsInstance) {
+    state.hlsInstance.currentLevel = Number(els.qualitySelect.value);
+  } else if (state.shakaInstance) {
+    const val = els.qualitySelect.value;
+    if (val === 'auto') {
+      state.shakaInstance.configure({ abr: { enabled: true } });
+    } else {
+      const targetH = Number(val);
+      state.shakaInstance.configure({ abr: { enabled: false } });
+      const tracks = state.shakaInstance.getVariantTracks().filter((t) => t.height === targetH);
+      if (tracks.length > 0) state.shakaInstance.selectVariantTrack(tracks[0], true);
     }
-  } catch {
-    // ignore PiP errors
+  }
+};
+
+els.audioTrackSelect.onchange = () => {
+  if (state.hlsInstance) {
+    state.hlsInstance.audioTrack = Number(els.audioTrackSelect.value);
+  } else if (state.shakaInstance) {
+    state.shakaInstance.selectAudioLanguage(els.audioTrackSelect.value);
+  }
+};
+
+els.pipBtn.onclick = async () => {
+  if (document.pictureInPictureElement) {
+    await document.exitPictureInPicture().catch(() => {});
+  } else if (els.mainVideo.requestPictureInPicture) {
+    await els.mainVideo.requestPictureInPicture().catch(() => {});
   }
 };
 
 els.theaterBtn.onclick = () => {
-  els.playerDock.classList.toggle('theater');
+  document.body.classList.toggle('theater-mode');
+  els.theaterBtn.textContent = document.body.classList.contains('theater-mode') ? '⛶ Exit' : '⛶ Theater';
 };
 
-let sleepTimeout = null;
-els.sleepTimerSelect.onchange = () => {
-  clearTimeout(sleepTimeout);
-  const mins = Number(els.sleepTimerSelect.value);
-  if (mins > 0) {
-    sleepTimeout = setTimeout(() => {
-      els.mainVideo.pause();
-      setPlayerOverlay(`⏱ Sleep timer (${mins}m) paused playback.`);
-      els.sleepTimerSelect.value = '0';
-    }, mins * 60 * 1000);
-  }
+// Category Presets
+const PRESET_GROUPS = {
+  all: [],
+  entertainment: ['Entertainment', 'General'],
+  movies: ['Movies'],
+  news: ['News'],
+  sports: ['Sports'],
+  kids: ['Kids', 'Animation'],
+  music: ['Music'],
+  documentary: ['Documentary', 'Science'],
 };
 
 els.presetsBar.querySelectorAll('.preset-btn').forEach((btn) => {
@@ -1364,34 +1493,13 @@ els.presetsBar.querySelectorAll('.preset-btn').forEach((btn) => {
     els.presetsBar.querySelectorAll('.preset-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     const p = btn.dataset.preset;
-    state.selectedCountries.clear();
-    state.selectedGroups.clear();
-    state.searchChips = [];
-    els.searchInput.value = '';
-
-    if (p === 'india') {
-      state.selectedCountries.add('IN');
-    } else if (p === 'hindi-kids-doc') {
-      state.selectedCountries.add('IN');
-      state.searchChips.push('discovery', 'hungama', 'pogo', 'disney', 'nat geo', 'national geographic', 'history', 'animal planet', 'sonic', 'nick', 'cartoon network', 'sony yay');
-    } else if (p === 'kids') {
-      state.searchChips.push('kids', 'cartoon', 'toon', 'animax');
-    } else if (p === 'news') {
-      state.searchChips.push('news');
-    } else if (p === 'sports') {
-      state.searchChips.push('sports');
-    } else if (p === 'movies') {
-      state.searchChips.push('movies');
-    } else if (p === 'music') {
-      state.searchChips.push('music');
-    }
-    renderSearchChips();
-    renderSidebarCountries();
-    renderSidebarGroups();
+    state.selectedGroups = new Set(PRESET_GROUPS[p] || []);
+    renderCategoryTabs();
     fetchChannels(true);
   };
 });
 
+// Keyboard shortcuts
 document.addEventListener('keydown', (e) => {
   const tag = document.activeElement?.tagName;
   const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -1404,7 +1512,11 @@ document.addEventListener('keydown', (e) => {
     els.mainVideo.muted = !els.mainVideo.muted;
   } else if (!typing && (e.key === 'f' || e.key === 'F')) {
     if (document.fullscreenElement) document.exitFullscreen();
-    else els.mainVideo.requestFullscreen?.().catch(() => {});
+    else (els.videoStage || els.mainVideo).requestFullscreen?.().catch(() => {});
+  } else if (!typing && (e.key === 't' || e.key === 'T')) {
+    els.theaterBtn?.click();
+  } else if (!typing && (e.key === 'p' || e.key === 'P')) {
+    els.pipBtn?.click();
   } else if (!typing && e.key === 'ArrowUp') {
     e.preventDefault();
     zapChannel(-1);
@@ -1414,10 +1526,406 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// View Mode (Grid vs Compact)
+let viewMode = localStorage.getItem('streampulse_view_mode') || 'grid';
+function applyViewMode() {
+  const isCompact = viewMode === 'compact';
+  els.channelGrid?.classList.toggle('compact', isCompact);
+  if (els.viewModeBtn) {
+    els.viewModeBtn.textContent = isCompact ? '⊞ Grid' : '☰ Compact';
+  }
+}
+applyViewMode();
+
+els.viewModeBtn?.addEventListener('click', () => {
+  viewMode = viewMode === 'grid' ? 'compact' : 'grid';
+  localStorage.setItem('streampulse_view_mode', viewMode);
+  applyViewMode();
+});
+
+// Live Stream Stats Pill
+function updateStreamStats() {
+  if (!els.streamStatsPill) return;
+  const v = els.mainVideo;
+  if (!state.currentChannel || !v || v.readyState < 2) {
+    els.streamStatsPill.classList.add('hidden');
+    return;
+  }
+  const parts = [];
+  if (v.videoHeight) parts.push(`${v.videoHeight}p`);
+  const srv = state.currentChannel.servers?.[state.currentServerIdx] || state.currentChannel;
+  parts.push((srv.manifestType || 'hls').toUpperCase());
+  if (state.hlsInstance && state.hlsInstance.currentLevel >= 0) {
+    const lvl = state.hlsInstance.levels?.[state.hlsInstance.currentLevel];
+    if (lvl?.bitrate) parts.push(`${(lvl.bitrate / 1e6).toFixed(1)} Mbps`);
+  }
+  els.streamStatsPill.textContent = parts.join(' • ');
+  els.streamStatsPill.classList.remove('hidden');
+}
+els.mainVideo?.addEventListener('playing', updateStreamStats);
+els.mainVideo?.addEventListener('resize', updateStreamStats);
+setInterval(updateStreamStats, 4000);
+
+// Custom In-Player Controls with Live-Edge DVR & Catch-Up
+function syncCustomPlayerControls() {
+  const v = els.mainVideo;
+  if (!v) return;
+  els.videoStage?.classList.toggle('paused', v.paused);
+  if (els.cpPlayBtn) els.cpPlayBtn.textContent = v.paused ? '▶' : '⏸';
+  if (els.cpMuteBtn) els.cpMuteBtn.textContent = v.muted || v.volume === 0 ? '🔇' : '🔊';
+  if (els.cpVolumeSlider) els.cpVolumeSlider.value = v.muted ? '0' : String(v.volume);
+
+  if (v.seekable && v.seekable.length > 0) {
+    const start = v.seekable.start(0);
+    const end = v.seekable.end(v.seekable.length - 1);
+    const span = end - start;
+    if (span > 12) {
+      els.dvrSeekSlider?.classList.remove('hidden');
+      const pct = Math.min(100, Math.max(0, ((v.currentTime - start) / span) * 100));
+      if (els.dvrSeekSlider && document.activeElement !== els.dvrSeekSlider) {
+        els.dvrSeekSlider.value = String(pct);
+      }
+      const behind = Math.max(0, Math.round(end - v.currentTime));
+      const isAtLive = behind <= 6;
+      els.cpLiveBtn?.classList.toggle('is-live', isAtLive);
+      if (els.cpLiveBtn) {
+        els.cpLiveBtn.textContent = isAtLive ? '● LIVE' : `⏩ GO LIVE (-${behind}s)`;
+      }
+      if (els.cpTimeLabel) {
+        const mins = Math.floor(behind / 60);
+        const secs = String(behind % 60).padStart(2, '0');
+        els.cpTimeLabel.textContent = isAtLive ? 'Live Edge' : `-${mins}:${secs} DVR`;
+      }
+    } else {
+      els.dvrSeekSlider?.classList.add('hidden');
+      els.cpLiveBtn?.classList.add('is-live');
+      if (els.cpLiveBtn) els.cpLiveBtn.textContent = '● LIVE';
+      if (els.cpTimeLabel) els.cpTimeLabel.textContent = '';
+    }
+  }
+}
+
+els.cpPlayBtn?.addEventListener('click', () => {
+  if (els.mainVideo.paused) els.mainVideo.play().catch(() => {});
+  else els.mainVideo.pause();
+});
+
+els.mainVideo?.addEventListener('click', () => {
+  if (els.mainVideo.paused) els.mainVideo.play().catch(() => {});
+  else els.mainVideo.pause();
+});
+
+els.cpMuteBtn?.addEventListener('click', () => {
+  els.mainVideo.muted = !els.mainVideo.muted;
+  syncCustomPlayerControls();
+});
+
+els.cpVolumeSlider?.addEventListener('input', () => {
+  const val = Number(els.cpVolumeSlider.value);
+  els.mainVideo.volume = val;
+  els.mainVideo.muted = val === 0;
+  syncCustomPlayerControls();
+});
+
+els.dvrSeekSlider?.addEventListener('input', () => {
+  const v = els.mainVideo;
+  if (!v.seekable || v.seekable.length === 0) return;
+  const start = v.seekable.start(0);
+  const end = v.seekable.end(v.seekable.length - 1);
+  const pct = Number(els.dvrSeekSlider.value) / 100;
+  v.currentTime = start + (end - start) * pct;
+  syncCustomPlayerControls();
+});
+
+els.cpLiveBtn?.addEventListener('click', () => {
+  const v = els.mainVideo;
+  if (!v.seekable || v.seekable.length === 0) return;
+  const end = v.seekable.end(v.seekable.length - 1);
+  v.currentTime = Math.max(0, end - 1);
+  v.play().catch(() => {});
+  syncCustomPlayerControls();
+});
+
+els.cpFsBtn?.addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else (els.videoStage || els.mainVideo).requestFullscreen?.().catch(() => {});
+});
+
+els.mainVideo?.addEventListener('play', syncCustomPlayerControls);
+els.mainVideo?.addEventListener('pause', syncCustomPlayerControls);
+els.mainVideo?.addEventListener('volumechange', syncCustomPlayerControls);
+els.mainVideo?.addEventListener('timeupdate', syncCustomPlayerControls);
+
+// Live Hindi Dubbing Engine (Native Track + Stream-Embedded Captions + Direct Stream Audio Capture via Whisper WASM)
+let dubWorker = null;
+let dubAudioCtx = null;
+let dubProcessor = null;
+let dubSourceNode = null;
+let dubCaptionTimer = null;
+let dubRestoreVolTimer = null;
+let dubLastSpoken = '';
+let dubPreDuckVolume = 1;
+let dubLastEmbeddedCueAt = 0;
+let dubUtterCount = 0;
+const dubTranslateCache = new Map();
+
+function showDubCaption(text) {
+  if (!els.dubCaptionOverlay) return;
+  els.dubCaptionOverlay.textContent = text;
+  els.dubCaptionOverlay.classList.remove('hidden');
+  clearTimeout(dubCaptionTimer);
+  dubCaptionTimer = setTimeout(() => els.dubCaptionOverlay.classList.add('hidden'), 5000);
+}
+
+function pickHindiVoice() {
+  const voices = window.speechSynthesis?.getVoices?.() || [];
+  return (
+    voices.find((v) => /^hi[-_]?IN/i.test(v.lang)) ||
+    voices.find((v) => /hindi/i.test(v.name) || /^hi/i.test(v.lang)) ||
+    null
+  );
+}
+
+function speakHindiDub(hindiText) {
+  if (!state.hindiDubEnabled || !hindiText || hindiText === dubLastSpoken) return;
+  dubLastSpoken = hindiText;
+  showDubCaption(hindiText);
+  if (!('speechSynthesis' in window)) return;
+
+  try {
+    // Keep live TV lagless: if queue backs up, flush stale utterances
+    if (dubUtterCount > 2) {
+      window.speechSynthesis.cancel();
+      dubUtterCount = 0;
+    }
+
+    const utter = new SpeechSynthesisUtterance(hindiText);
+    utter.lang = 'hi-IN';
+    utter.rate = 1.1;
+    const voice = pickHindiVoice();
+    if (voice) utter.voice = voice;
+
+    if (els.mainVideo && !els.mainVideo.muted) {
+      if (els.mainVideo.volume > 0.2) dubPreDuckVolume = els.mainVideo.volume;
+      els.mainVideo.volume = 0.14;
+    }
+
+    clearTimeout(dubRestoreVolTimer);
+    dubUtterCount++;
+    utter.onend = utter.onerror = () => {
+      dubUtterCount = Math.max(0, dubUtterCount - 1);
+      if (dubUtterCount === 0) {
+        dubRestoreVolTimer = setTimeout(() => {
+          if (els.mainVideo && !els.mainVideo.muted) {
+            els.mainVideo.volume = dubPreDuckVolume;
+          }
+        }, 500);
+      }
+    };
+
+    window.speechSynthesis.speak(utter);
+  } catch {}
+}
+
+async function translateAndDubToHindi(text) {
+  const clean = (text || '').replace(/\s+/g, ' ').trim();
+  if (!clean || clean.length < 3 || !state.hindiDubEnabled) return;
+  if (/[\u0900-\u097F]/.test(clean)) {
+    speakHindiDub(clean);
+    return;
+  }
+  const cached = dubTranslateCache.get(clean);
+  if (cached) {
+    speakHindiDub(cached);
+    return;
+  }
+  try {
+    const res = await fetch(`/api/translate?tl=hi&text=${encodeURIComponent(clean)}`);
+    const data = await res.json();
+    if (data?.translated) {
+      if (dubTranslateCache.size > 300) {
+        dubTranslateCache.delete(dubTranslateCache.keys().next().value);
+      }
+      dubTranslateCache.set(clean, data.translated);
+      speakHindiDub(data.translated);
+    }
+  } catch {}
+}
+
+function trySelectNativeHindiTrack() {
+  if (state.hlsInstance?.audioTracks?.length > 1) {
+    const idx = state.hlsInstance.audioTracks.findIndex(
+      (tr) => /^(hi|hin|hindi)/i.test(tr.lang || '') || /hindi/i.test(tr.name || '')
+    );
+    if (idx !== -1) {
+      state.hlsInstance.audioTrack = idx;
+      if (els.audioTrackSelect) els.audioTrackSelect.value = String(idx);
+      showDubCaption('🔊 Native Hindi audio track active');
+      return true;
+    }
+  }
+  if (state.shakaInstance) {
+    const langs = state.shakaInstance.getAudioLanguages?.() || [];
+    const hiLang = langs.find((l) => /^(hi|hin|hindi)/i.test(l));
+    if (hiLang) {
+      state.shakaInstance.selectAudioLanguage(hiLang);
+      if (els.audioTrackSelect) els.audioTrackSelect.value = hiLang;
+      showDubCaption('🔊 Native Hindi audio track active');
+      return true;
+    }
+  }
+  return false;
+}
+
+function attachTextTrackDubbing() {
+  const tracks = els.mainVideo?.textTracks;
+  if (!tracks) return;
+  for (let i = 0; i < tracks.length; i++) {
+    const track = tracks[i];
+    if (track._dubAttached) continue;
+    track._dubAttached = true;
+    track.mode = 'hidden';
+    track.addEventListener('cuechange', () => {
+      if (!state.hindiDubEnabled) return;
+      const cues = track.activeCues;
+      if (!cues || cues.length === 0) return;
+      const txt = [...cues].map((c) => c.text || '').join(' ').trim();
+      if (txt) {
+        dubLastEmbeddedCueAt = Date.now();
+        translateAndDubToHindi(txt);
+      }
+    });
+  }
+}
+
+function ensureDubWorker() {
+  if (dubWorker) return dubWorker;
+  dubWorker = new Worker('/subtitle-worker.js', { type: 'module' });
+  dubWorker.onmessage = (e) => {
+    const msg = e.data || {};
+    if (msg.type === 'status' && state.hindiDubEnabled) {
+      showDubCaption(`🔊 ${msg.message}`);
+    } else if (msg.type === 'cue' && msg.text && state.hindiDubEnabled) {
+      // If embedded captions fired recently, prefer them for zero-lag
+      if (Date.now() - dubLastEmbeddedCueAt < 6000) return;
+      translateAndDubToHindi(msg.text);
+    }
+  };
+  dubWorker.postMessage({ type: 'init', modelId: 'onnx-community/whisper-tiny' });
+  return dubWorker;
+}
+
+function startStreamAudioCapture() {
+  const video = els.mainVideo;
+  if (!video) return false;
+  const captureFn = video.captureStream || video.mozCaptureStream;
+  if (!captureFn) return false;
+
+  try {
+    const stream = captureFn.call(video);
+    const audioTracks = stream.getAudioTracks();
+    if (!audioTracks || audioTracks.length === 0) return false;
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    dubAudioCtx = new AudioCtx({ sampleRate: 16000 });
+    dubSourceNode = dubAudioCtx.createMediaStreamSource(new MediaStream(audioTracks));
+    dubProcessor = dubAudioCtx.createScriptProcessor(4096, 1, 1);
+
+    const CHUNK_SAMPLES = 16000 * 3.5; // 3.5s chunks for low-latency live dubbing
+    let buffer = new Float32Array(0);
+    const worker = ensureDubWorker();
+
+    dubProcessor.onaudioprocess = (ev) => {
+      if (!state.hindiDubEnabled) return;
+      if (Date.now() - dubLastEmbeddedCueAt < 6000) return; // Embedded captions active
+      const input = ev.inputBuffer.getChannelData(0);
+      const next = new Float32Array(buffer.length + input.length);
+      next.set(buffer);
+      next.set(input, buffer.length);
+      buffer = next;
+
+      if (buffer.length >= CHUNK_SAMPLES) {
+        const chunk = buffer.slice(0, CHUNK_SAMPLES);
+        buffer = buffer.slice(CHUNK_SAMPLES);
+        // RMS silence gate to avoid hallucination & wasted CPU
+        let sumSq = 0;
+        for (let i = 0; i < chunk.length; i += 4) sumSq += chunk[i] * chunk[i];
+        const rms = Math.sqrt(sumSq / (chunk.length / 4));
+        if (rms > 0.008) {
+          worker.postMessage({
+            type: 'transcribe',
+            audio: chunk,
+            language: 'auto',
+            translate: false,
+            modelId: 'onnx-community/whisper-tiny',
+          });
+        }
+      }
+    };
+
+    dubSourceNode.connect(dubProcessor);
+    // Connect through muted gain node so ScriptProcessor fires without double-audio
+    const zeroGain = dubAudioCtx.createGain();
+    zeroGain.gain.value = 0;
+    dubProcessor.connect(zeroGain);
+    zeroGain.connect(dubAudioCtx.destination);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function stopStreamAudioCapture() {
+  try { dubProcessor?.disconnect(); } catch {}
+  try { dubSourceNode?.disconnect(); } catch {}
+  try { dubAudioCtx?.close(); } catch {}
+  dubProcessor = null;
+  dubSourceNode = null;
+  dubAudioCtx = null;
+}
+
+function startHindiDubbing() {
+  state.hindiDubEnabled = true;
+  els.hindiDubBtn?.classList.add('btn-dub-active');
+  if (els.hindiDubBtn) els.hindiDubBtn.textContent = '🔊 Hindi Dub: ON';
+
+  if (trySelectNativeHindiTrack()) return;
+
+  attachTextTrackDubbing();
+  els.mainVideo?.textTracks?.addEventListener?.('addtrack', attachTextTrackDubbing);
+
+  const captured = startStreamAudioCapture();
+  if (captured) {
+    showDubCaption('🔊 Direct Stream Audio Capture + Hindi Dub active');
+  } else {
+    showDubCaption('🔊 Hindi Dub active (auto-selecting Hindi / stream captions)');
+  }
+}
+
+function stopHindiDubbing() {
+  state.hindiDubEnabled = false;
+  els.hindiDubBtn?.classList.remove('btn-dub-active');
+  if (els.hindiDubBtn) els.hindiDubBtn.textContent = '🔊 Hindi Dub';
+  els.dubCaptionOverlay?.classList.add('hidden');
+  stopStreamAudioCapture();
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+  dubUtterCount = 0;
+  if (els.mainVideo && !els.mainVideo.muted) {
+    els.mainVideo.volume = dubPreDuckVolume;
+  }
+}
+
+els.hindiDubBtn?.addEventListener('click', () => {
+  if (state.hindiDubEnabled) stopHindiDubbing();
+  else startHindiDubbing();
+});
+
+// Player controls
 els.serverSelect.onchange = () => {
   if (!state.currentChannel) return;
-  const idx = Number(els.serverSelect.value);
-  playChannel(state.currentChannel, idx);
+  playChannel(state.currentChannel, Number(els.serverSelect.value));
 };
 
 els.proxyModeSelect.onchange = () => {
@@ -1425,70 +1933,32 @@ els.proxyModeSelect.onchange = () => {
   if (state.currentChannel) playChannel(state.currentChannel, state.currentServerIdx);
 };
 
-els.copyUrlBtn.onclick = async () => {
-  if (!state.currentChannel) return;
-  await navigator.clipboard.writeText(state.currentChannel.url);
-  els.copyUrlBtn.textContent = '✓ Copied!';
-  setTimeout(() => {
-    els.copyUrlBtn.textContent = '📋 Copy URL';
-  }, 1500);
-};
-
 els.copyChannelLinkBtn.onclick = async () => {
   if (!state.currentChannel) return;
-  await navigator.clipboard.writeText(location.href);
-  els.copyChannelLinkBtn.textContent = '✓ Link copied';
+  const shareUrl = new URL(location.href);
+  shareUrl.searchParams.set('channel', state.currentChannel.id);
+  await navigator.clipboard.writeText(shareUrl.toString());
+  els.copyChannelLinkBtn.textContent = '✓ Link Copied!';
   setTimeout(() => {
     els.copyChannelLinkBtn.textContent = '🔗 Share';
   }, 1500);
 };
 
-els.exportM3uBtn.onclick = () => {
-  const list = state.selectedChannels.size > 0 ? [...state.selectedChannels.values()] : state.channels;
-  if (list.length === 0) return;
-  const lines = ['#EXTM3U'];
-  list.forEach((ch) => {
-    lines.push(`#EXTINF:-1 tvg-id="${ch.tvgId}" tvg-logo="${ch.logo}" group-title="${ch.group}",${ch.name}`);
-    lines.push(ch.url);
-  });
-  const blob = new Blob([lines.join('\n')], { type: 'audio/x-mpegurl' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'streampulse-selected.m3u';
-  a.click();
+// Sources Modal
+els.sourcesBtn.onclick = () => {
+  renderSourcesModal();
+  els.sourcesModal.classList.remove('hidden');
 };
-
-els.multiViewToggleBtn.onclick = enterMultiView;
-els.exitMultiViewBtn.onclick = exitMultiView;
-
-els.lanRelayBtn.onclick = async () => {
-  els.lanModal.classList.remove('hidden');
-  try {
-    const r = await fetch('/api/lan-info');
-    const info = await r.json();
-    els.lanAllUrlInput.value = info.lanM3uUrl;
-    els.lanIndiaUrlInput.value = info.indiaM3uUrl;
-  } catch {}
-};
-els.closeLanBtn.onclick = () => els.lanModal.classList.add('hidden');
-els.copyLanAllBtn.onclick = async () => {
-  await navigator.clipboard.writeText(els.lanAllUrlInput.value);
-  els.copyLanAllBtn.textContent = '✓ Copied';
-  setTimeout(() => (els.copyLanAllBtn.textContent = 'Copy'), 1500);
-};
-els.copyLanIndiaBtn.onclick = async () => {
-  await navigator.clipboard.writeText(els.lanIndiaUrlInput.value);
-  els.copyLanIndiaBtn.textContent = '✓ Copied';
-  setTimeout(() => (els.copyLanIndiaBtn.textContent = 'Copy'), 1500);
-};
-
-els.sourcesBtn.onclick = () => els.sourcesModal.classList.remove('hidden');
 els.closeSourcesBtn.onclick = () => els.sourcesModal.classList.add('hidden');
+els.sourcesModal.onclick = (e) => {
+  if (e.target === els.sourcesModal) els.sourcesModal.classList.add('hidden');
+};
 
 els.addSourceForm.onsubmit = async (e) => {
   e.preventDefault();
   const name = els.customSourceName.value.trim();
   const url = els.customSourceUrl.value.trim();
+  if (!name || !url) return;
   const res = await fetch('/api/sources/add', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1496,7 +1966,7 @@ els.addSourceForm.onsubmit = async (e) => {
   });
   const data = await res.json();
   if (!res.ok) {
-    alert(data.error || 'Failed to load M3U source');
+    alert(data.error || 'Failed to add source');
     return;
   }
   els.customSourceName.value = '';
@@ -1507,7 +1977,7 @@ els.addSourceForm.onsubmit = async (e) => {
 
 els.refreshCacheBtn.onclick = async () => {
   els.refreshCacheBtn.disabled = true;
-  els.refreshCacheBtn.textContent = 'Refreshing...';
+  els.refreshCacheBtn.textContent = '⏳ Refreshing...';
   await fetch('/api/refresh', { method: 'POST' });
   await fetchMeta();
   await fetchChannels(true);
@@ -1515,429 +1985,8 @@ els.refreshCacheBtn.onclick = async () => {
   els.refreshCacheBtn.textContent = '🔄 Force Refresh All';
 };
 
-// ============================================================================
-// Subtitle Generator & Auto-Subtitle Audio Engine
-// ============================================================================
-const subState = {
-  mode: 'off', // 'off' | 'whisper' | 'speech' | 'hls'
-  language: 'auto',
-  translate: false,
-  aiDub: false,
-  modelId: 'onnx-community/whisper-base',
-  cues: [], // { startTime, endTime, text }
-  worker: null,
-  audioCtx: null,
-  sourceNode: null,
-  processorNode: null,
-  pcmBuffer: [],
-  pcmSamples: 0,
-  silenceSamples: 0,
-  chunkStartSec: 0,
-  recognition: null,
-  hideTimer: null,
-};
-
-const SPEECH_LANG_CODES = {
-  auto: 'en-US',
-  english: 'en-US',
-  hindi: 'hi-IN',
-  spanish: 'es-ES',
-  french: 'fr-FR',
-  arabic: 'ar-SA',
-  japanese: 'ja-JP',
-  german: 'de-DE',
-};
-
-function formatSrtTime(sec) {
-  const s = Math.max(0, sec);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const secs = Math.floor(s % 60);
-  const ms = Math.floor((s % 1) * 1000);
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
-}
-
-function formatVttTime(sec) {
-  return formatSrtTime(sec).replace(',', '.');
-}
-
-function showOverlaySubtitle(text, durationMs = 4500) {
-  if (!text) {
-    els.subtitleOverlay.classList.add('hidden');
-    els.subtitleOverlay.textContent = '';
-    return;
-  }
-  els.subtitleOverlay.textContent = text;
-  els.subtitleOverlay.classList.remove('hidden');
-  clearTimeout(subState.hideTimer);
-  subState.hideTimer = setTimeout(() => {
-    els.subtitleOverlay.classList.add('hidden');
-  }, durationMs);
-}
-
-function speakDubbedCue(text) {
-  if (!subState.aiDub || !window.speechSynthesis || !text) return;
-  try {
-    // Keep dubbing synced to live TV by dropping backlog if >1 queued
-    if (speechSynthesis.pending) speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    const targetLang = subState.translate ? 'en-US' : (SPEECH_LANG_CODES[subState.language] || 'en-US');
-    utter.lang = targetLang;
-    utter.rate = 1.08;
-    const voices = speechSynthesis.getVoices();
-    const matchVoice = voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase()));
-    if (matchVoice) utter.voice = matchVoice;
-    utter.onstart = () => {
-      if (!els.mainVideo.muted) els.mainVideo.volume = 0.18;
-    };
-    utter.onend = () => {
-      els.mainVideo.volume = 1.0;
-    };
-    utter.onerror = () => {
-      els.mainVideo.volume = 1.0;
-    };
-    speechSynthesis.speak(utter);
-  } catch {}
-}
-
-function addSubtitleCue(startTime, endTime, text) {
-  const clean = text.trim();
-  if (!clean) return;
-  subState.cues.push({ startTime, endTime, text: clean });
-  if (subState.cues.length > 500) subState.cues.shift();
-  showOverlaySubtitle(clean, 4800);
-  speakDubbedCue(clean);
-  renderTranscriptList();
-}
-
-function renderTranscriptList() {
-  if (subState.cues.length === 0) {
-    els.transcriptList.innerHTML =
-      '<div class="muted">Enable <b>CC: AI Audio (Auto)</b> or load an <code>.srt</code> / <code>.vtt</code> file to generate live subtitles and timestamps.</div>';
-    return;
-  }
-  els.transcriptList.innerHTML = '';
-  subState.cues.slice(-100).forEach((cue, idx) => {
-    const row = document.createElement('div');
-    row.className = 'cue-row';
-    const timeEl = document.createElement('span');
-    timeEl.className = 'cue-time';
-    timeEl.textContent = `${formatVttTime(cue.startTime)} → ${formatVttTime(cue.endTime)}`;
-
-    const textEl = document.createElement('div');
-    textEl.className = 'cue-text';
-    textEl.contentEditable = 'true';
-    textEl.textContent = cue.text;
-    textEl.oninput = () => {
-      cue.text = textEl.textContent;
-    };
-
-    row.appendChild(timeEl);
-    row.appendChild(textEl);
-    els.transcriptList.appendChild(row);
-    if (idx === subState.cues.slice(-100).length - 1) {
-      row.scrollIntoView({ block: 'nearest' });
-    }
-  });
-}
-
-function downsampleTo16k(float32, inputRate) {
-  if (inputRate === 16000) return float32;
-  const ratio = inputRate / 16000;
-  const outLen = Math.floor(float32.length / ratio);
-  const out = new Float32Array(outLen);
-  // Box-averaged resampling to prevent aliasing distortion
-  for (let i = 0; i < outLen; i++) {
-    const start = Math.floor(i * ratio);
-    const end = Math.min(float32.length, Math.floor((i + 1) * ratio));
-    let sum = 0;
-    for (let j = start; j < end; j++) sum += float32[j];
-    out[i] = end > start ? sum / (end - start) : float32[start];
-  }
-  return out;
-}
-
-function ensureWhisperWorker() {
-  if (subState.worker) return subState.worker;
-  subState.worker = new Worker('/subtitle-worker.js', { type: 'module' });
-  subState.worker.onmessage = (e) => {
-    const msg = e.data || {};
-    if (msg.type === 'status') {
-      els.subtitleStatusBadge.textContent = msg.message;
-    } else if (msg.type === 'cue') {
-      addSubtitleCue(msg.startTime, msg.endTime, msg.text);
-    }
-  };
-  subState.worker.postMessage({ type: 'init', modelId: subState.modelId });
-  return subState.worker;
-}
-
-function startWhisperAudioCapture() {
-  ensureWhisperWorker();
-  if (!subState.audioCtx) {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    subState.audioCtx = new AudioCtx();
-    subState.sourceNode = subState.audioCtx.createMediaElementSource(els.mainVideo);
-    subState.sourceNode.connect(subState.audioCtx.destination);
-  }
-  if (subState.audioCtx.state === 'suspended') {
-    subState.audioCtx.resume().catch(() => {});
-  }
-
-  if (!subState.processorNode) {
-    subState.processorNode = subState.audioCtx.createScriptProcessor(4096, 1, 1);
-    subState.sourceNode.connect(subState.processorNode);
-    subState.processorNode.connect(subState.audioCtx.destination);
-  }
-
-  subState.pcmBuffer = [];
-  subState.pcmSamples = 0;
-  subState.silenceSamples = 0;
-  subState.chunkStartSec = els.mainVideo.currentTime || 0;
-
-  const minSamples = 16000 * 1.8; // 1.8s minimum phrase
-  const maxSamples = 16000 * 5.2; // 5.2s hard cap
-  const pauseSilenceSamples = 16000 * 0.45; // 450ms natural pause triggers flush
-
-  const flushSpeechBuffer = () => {
-    if (subState.pcmSamples < 16000 * 0.8) {
-      subState.pcmBuffer = [];
-      subState.pcmSamples = 0;
-      subState.silenceSamples = 0;
-      return;
-    }
-    const merged = new Float32Array(subState.pcmSamples);
-    let offset = 0;
-    let energy = 0;
-    for (const chunk of subState.pcmBuffer) {
-      merged.set(chunk, offset);
-      for (let i = 0; i < chunk.length; i++) energy += chunk[i] * chunk[i];
-      offset += chunk.length;
-    }
-    const rms = Math.sqrt(energy / merged.length);
-    const startTime = subState.chunkStartSec;
-    const endTime = els.mainVideo.currentTime || startTime + merged.length / 16000;
-    subState.pcmBuffer = [];
-    subState.pcmSamples = 0;
-    subState.silenceSamples = 0;
-    subState.chunkStartSec = endTime;
-
-    if (rms > 0.006 && subState.worker) {
-      subState.worker.postMessage(
-        {
-          type: 'transcribe',
-          audio: merged,
-          language: subState.language,
-          translate: subState.translate,
-          modelId: subState.modelId,
-          startTime,
-          endTime,
-        },
-        [merged.buffer]
-      );
-    }
-  };
-
-  subState.processorNode.onaudioprocess = (ev) => {
-    if (subState.mode !== 'whisper' || els.mainVideo.paused) return;
-    const input = ev.inputBuffer.getChannelData(0);
-    const down = downsampleTo16k(input, subState.audioCtx.sampleRate);
-
-    let frameEnergy = 0;
-    for (let i = 0; i < down.length; i++) frameEnergy += down[i] * down[i];
-    const frameRms = Math.sqrt(frameEnergy / down.length);
-
-    if (subState.pcmSamples === 0 && frameRms < 0.007) {
-      // Skip leading silence
-      subState.chunkStartSec = els.mainVideo.currentTime || subState.chunkStartSec;
-      return;
-    }
-
-    subState.pcmBuffer.push(down);
-    subState.pcmSamples += down.length;
-
-    if (frameRms < 0.006) subState.silenceSamples += down.length;
-    else subState.silenceSamples = 0;
-
-    if (
-      subState.pcmSamples >= maxSamples ||
-      (subState.pcmSamples >= minSamples && subState.silenceSamples >= pauseSilenceSamples)
-    ) {
-      flushSpeechBuffer();
-    }
-  };
-}
-
-function stopSubtitles() {
-  if (subState.processorNode) {
-    subState.processorNode.onaudioprocess = null;
-  }
-  if (subState.recognition) {
-    try {
-      subState.recognition.stop();
-    } catch {}
-    subState.recognition = null;
-  }
-  if (state.hlsInstance) {
-    state.hlsInstance.subtitleDisplay = false;
-    state.hlsInstance.subtitleTrack = -1;
-  }
-  if (window.speechSynthesis) speechSynthesis.cancel();
-  els.mainVideo.volume = 1.0;
-  showOverlaySubtitle('');
-  els.subtitleStatusBadge.textContent = 'Idle';
-}
-
-function applySubtitleMode() {
-  stopSubtitles();
-  subState.mode = els.subtitleModeSelect.value;
-  els.subtitleLangSelect.classList.toggle('hidden', subState.mode !== 'whisper' && subState.mode !== 'speech');
-  els.translateSubWrap.classList.toggle('hidden', subState.mode !== 'whisper');
-  els.aiDubWrap.classList.toggle('hidden', subState.mode !== 'whisper' && subState.mode !== 'speech');
-  els.subtitleModelSelect.classList.toggle('hidden', subState.mode !== 'whisper');
-
-  if (subState.mode === 'off') return;
-
-  if (subState.mode === 'whisper') {
-    els.subtitlePanel?.classList?.remove('hidden');
-    // Ensure stream is proxied so AudioContext can read CORS-safe audio
-    if (state.currentChannel && state.proxyMode === 'auto' && !state.currentChannel.url.startsWith('http://')) {
-      els.proxyModeSelect.value = 'proxy';
-      state.proxyMode = 'proxy';
-      playChannel(state.currentChannel, state.currentServerIdx);
-    }
-    startWhisperAudioCapture();
-    els.subtitleStatusBadge.textContent = 'AI Audio Listening...';
-  } else if (subState.mode === 'speech') {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      els.subtitleStatusBadge.textContent = 'Browser Speech API not supported';
-      return;
-    }
-    const rec = new SR();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = SPEECH_LANG_CODES[subState.language] || 'en-US';
-    rec.onresult = (event) => {
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const res = event.results[i];
-        const txt = res[0]?.transcript?.trim();
-        if (!txt) continue;
-        if (res.isFinal) {
-          const t = els.mainVideo.currentTime || 0;
-          addSubtitleCue(Math.max(0, t - 2.5), t, txt);
-        } else {
-          showOverlaySubtitle(txt, 2500);
-        }
-      }
-    };
-    rec.onerror = (e) => {
-      els.subtitleStatusBadge.textContent = `Speech error: ${e.error}`;
-    };
-    rec.start();
-    subState.recognition = rec;
-    els.subtitleStatusBadge.textContent = 'Listening (Browser Speech)...';
-  } else if (subState.mode === 'hls') {
-    if (state.hlsInstance && state.hlsInstance.subtitleTracks?.length > 0) {
-      state.hlsInstance.subtitleTrack = 0;
-      state.hlsInstance.subtitleDisplay = true;
-      els.subtitleStatusBadge.textContent = `Embedded CC (${state.hlsInstance.subtitleTracks[0].name || 'Track 1'})`;
-    } else {
-      els.subtitleStatusBadge.textContent = 'No embedded CC in this stream (use AI Audio)';
-    }
-  }
-}
-
-function parseSrtOrVtt(text) {
-  const cues = [];
-  const blocks = text.replace(/\r/g, '').replace(/^WEBVTT[^\n]*\n+/, '').split(/\n\n+/);
-  const toSec = (ts) => {
-    const parts = ts.trim().replace(',', '.').split(':').map(Number);
-    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-    if (parts.length === 2) return parts[0] * 60 + parts[1];
-    return 0;
-  };
-  for (const b of blocks) {
-    const lines = b.split('\n').filter(Boolean);
-    const arrowIdx = lines.findIndex((l) => l.includes('-->'));
-    if (arrowIdx === -1) continue;
-    const [s, e] = lines[arrowIdx].split('-->');
-    const body = lines.slice(arrowIdx + 1).join(' ').trim();
-    if (body) cues.push({ startTime: toSec(s), endTime: toSec(e), text: body });
-  }
-  return cues;
-}
-
-els.subtitleModeSelect.onchange = applySubtitleMode;
-els.subtitleLangSelect.onchange = () => {
-  subState.language = els.subtitleLangSelect.value;
-  if (subState.mode === 'speech') applySubtitleMode();
-};
-els.translateSubCheckbox.onchange = () => {
-  subState.translate = els.translateSubCheckbox.checked;
-};
-els.aiDubCheckbox.onchange = () => {
-  subState.aiDub = els.aiDubCheckbox.checked;
-  if (!subState.aiDub && window.speechSynthesis) {
-    speechSynthesis.cancel();
-    els.mainVideo.volume = 1.0;
-  }
-};
-els.subtitleModelSelect.onchange = () => {
-  subState.modelId = els.subtitleModelSelect.value;
-  if (subState.worker) {
-    subState.worker.postMessage({ type: 'init', modelId: subState.modelId });
-  }
-};
-els.transcriptToggleBtn.onclick = () => els.transcriptPanel.classList.toggle('hidden');
-els.clearSubtitlesBtn.onclick = () => {
-  subState.cues = [];
-  showOverlaySubtitle('');
-  renderTranscriptList();
-};
-els.exportSrtBtn.onclick = () => {
-  if (subState.cues.length === 0) return;
-  const srt = subState.cues
-    .map((c, i) => `${i + 1}\n${formatSrtTime(c.startTime)} --> ${formatSrtTime(c.endTime)}\n${c.text}\n`)
-    .join('\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([srt], { type: 'text/plain' }));
-  a.download = `${(state.currentChannel?.name || 'subtitles').replace(/[^a-z0-9]/gi, '_')}.srt`;
-  a.click();
-};
-els.exportVttBtn.onclick = () => {
-  if (subState.cues.length === 0) return;
-  const vtt =
-    'WEBVTT\n\n' +
-    subState.cues
-      .map((c) => `${formatVttTime(c.startTime)} --> ${formatVttTime(c.endTime)}\n${c.text}\n`)
-      .join('\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
-  a.download = `${(state.currentChannel?.name || 'subtitles').replace(/[^a-z0-9]/gi, '_')}.vtt`;
-  a.click();
-};
-els.uploadSubtitleInput.onchange = async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  const txt = await file.text();
-  subState.cues = parseSrtOrVtt(txt);
-  renderTranscriptList();
-  els.transcriptPanel.classList.remove('hidden');
-  els.subtitleStatusBadge.textContent = `Loaded ${subState.cues.length} cues`;
-};
-
-els.mainVideo.addEventListener('timeupdate', () => {
-  if (subState.mode === 'off' && subState.cues.length === 0) return;
-  if (subState.mode === 'whisper' || subState.mode === 'speech') return;
-  const t = els.mainVideo.currentTime;
-  const match = subState.cues.find((c) => t >= c.startTime && t <= c.endTime);
-  if (match) showOverlaySubtitle(match.text, 2000);
-});
-
 // Init
 saveFavorites();
-renderCollections();
 renderRecentHistory();
 async function initializeApp() {
   await fetchMeta();
