@@ -35,11 +35,14 @@ const POPULAR_CODES = ['IN', 'US', 'GB', 'BD', 'CA', 'DE', 'FR', 'JP'];
 
 // DOM refs
 const els = {
+  sidebar: document.getElementById('sidebar'),
   statusText: document.getElementById('statusText'),
   searchInput: document.getElementById('searchInput'),
   searchChips: document.getElementById('searchChips'),
+  searchSuggestions: document.getElementById('searchSuggestions'),
   clearSearchBtn: document.getElementById('clearSearchBtn'),
   popularCountries: document.getElementById('popularCountries'),
+  mobileFiltersToggle: document.getElementById('mobileFiltersToggle'),
   countrySearchInput: document.getElementById('countrySearchInput'),
   countryList: document.getElementById('countryList'),
   clearCountriesBtn: document.getElementById('clearCountriesBtn'),
@@ -575,6 +578,9 @@ async function playChannel(ch, forcedServerIdx = null, zapOnFail = 0, mirrorAtte
   channelUrl.searchParams.set('channel', ch.id);
   history.replaceState(null, '', channelUrl);
   showTvOsd(ch);
+  if (window.matchMedia('(max-width: 600px)').matches) {
+    requestAnimationFrame(() => els.playerDock.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
 
   if (ch.logo) {
     els.npLogo.src = logoProxyUrl(ch.logo);
@@ -750,6 +756,104 @@ function renderSearchChips() {
   els.clearSearchBtn.classList.toggle('hidden', !hasAny);
 }
 
+let activeSearchSuggestion = -1;
+let searchSuggestions = [];
+
+function hideSearchSuggestions() {
+  activeSearchSuggestion = -1;
+  searchSuggestions = [];
+  els.searchSuggestions.classList.add('hidden');
+  els.searchSuggestions.replaceChildren();
+  els.searchInput.setAttribute('aria-expanded', 'false');
+  els.searchInput.removeAttribute('aria-activedescendant');
+}
+
+function setActiveSearchSuggestion(index) {
+  const options = [...els.searchSuggestions.querySelectorAll('[role="option"]')];
+  if (options.length === 0) return;
+
+  activeSearchSuggestion = (index + options.length) % options.length;
+  options.forEach((option, optionIndex) => {
+    const active = optionIndex === activeSearchSuggestion;
+    option.classList.toggle('active', active);
+    option.setAttribute('aria-selected', String(active));
+  });
+  const activeOption = options[activeSearchSuggestion];
+  els.searchInput.setAttribute('aria-activedescendant', activeOption.id);
+  activeOption.scrollIntoView({ block: 'nearest' });
+}
+
+function renderSearchSuggestions(channels) {
+  const query = els.searchInput.value.trim().toLowerCase();
+  if (query.length < 2 || document.activeElement !== els.searchInput) {
+    hideSearchSuggestions();
+    return;
+  }
+
+  const matches = channels
+    .filter((channel) => channel.name.toLowerCase().includes(query))
+    .sort((a, b) => {
+      const aStartsWith = Number(!a.name.toLowerCase().startsWith(query));
+      const bStartsWith = Number(!b.name.toLowerCase().startsWith(query));
+      return aStartsWith - bStartsWith || a.name.localeCompare(b.name);
+    })
+    .slice(0, 8);
+
+  searchSuggestions = matches;
+  activeSearchSuggestion = -1;
+  els.searchSuggestions.replaceChildren();
+  if (matches.length === 0) {
+    hideSearchSuggestions();
+    return;
+  }
+
+  matches.forEach((channel, index) => {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.id = `search-suggestion-${index}`;
+    option.className = 'search-suggestion';
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', 'false');
+    option.setAttribute('aria-label', `${channel.name}, ${channel.countryName}, ${channel.group}`);
+    option.addEventListener('mousedown', (event) => event.preventDefault());
+    option.addEventListener('click', () => {
+      hideSearchSuggestions();
+      els.searchInput.blur();
+      playChannel(channel);
+    });
+    option.addEventListener('mouseenter', () => setActiveSearchSuggestion(index));
+
+    if (channel.logo) {
+      const logo = document.createElement('img');
+      logo.src = logoProxyUrl(channel.logo);
+      logo.alt = '';
+      logo.loading = 'lazy';
+      logo.onerror = () => logo.remove();
+      option.appendChild(logo);
+    } else {
+      const placeholder = document.createElement('span');
+      placeholder.className = 'search-suggestion-placeholder';
+      placeholder.textContent = '📺';
+      option.appendChild(placeholder);
+    }
+
+    const details = document.createElement('span');
+    details.className = 'search-suggestion-details';
+    const name = document.createElement('span');
+    name.className = 'search-suggestion-name';
+    name.textContent = channel.name;
+    const meta = document.createElement('span');
+    meta.className = 'search-suggestion-meta';
+    meta.textContent = `${channel.countryFlag || ''} ${channel.countryName || ''} · ${channel.group || 'General'}`;
+    details.append(name, meta);
+    option.appendChild(details);
+    els.searchSuggestions.appendChild(option);
+  });
+
+  els.searchSuggestions.classList.remove('hidden');
+  els.searchInput.setAttribute('aria-expanded', 'true');
+}
+
 function renderActiveFilterChips() {
   els.activeFilterChips.innerHTML = '';
 
@@ -892,10 +996,12 @@ async function fetchChannels(reset = true) {
   const live = els.searchInput.value.trim();
   if (live) allQueries.push(live);
 
+  const pageLimit = window.matchMedia('(max-width: 600px)').matches ? 12 : state.limit;
   const params = new URLSearchParams({
     offset: String(state.offset),
-    limit: String(state.limit),
+    limit: String(pageLimit),
   });
+  const suggestionQuery = els.searchInput.value.trim();
 
   if (state.selectedCountries.size > 0) {
     params.set('countries', [...state.selectedCountries].join(','));
@@ -941,6 +1047,9 @@ async function fetchChannels(reset = true) {
 
   renderActiveFilterChips();
   renderChannelsGrid(!reset);
+  if (suggestionQuery === els.searchInput.value.trim()) {
+    renderSearchSuggestions(data.items);
+  }
 }
 
 async function fetchMeta() {
@@ -994,7 +1103,32 @@ els.searchInput.addEventListener('input', () => {
   searchTimer = setTimeout(() => fetchChannels(true), 160);
 });
 
+els.searchInput.addEventListener('focus', () => renderSearchSuggestions(state.channels));
+els.searchInput.addEventListener('blur', () => setTimeout(hideSearchSuggestions, 120));
+
 els.searchInput.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' && !els.searchSuggestions.classList.contains('hidden')) {
+    e.preventDefault();
+    setActiveSearchSuggestion(activeSearchSuggestion + 1);
+    return;
+  }
+  if (e.key === 'ArrowUp' && !els.searchSuggestions.classList.contains('hidden')) {
+    e.preventDefault();
+    setActiveSearchSuggestion(activeSearchSuggestion < 0 ? searchSuggestions.length - 1 : activeSearchSuggestion - 1);
+    return;
+  }
+  if (e.key === 'Escape' && !els.searchSuggestions.classList.contains('hidden')) {
+    hideSearchSuggestions();
+    return;
+  }
+  if (e.key === 'Enter' && activeSearchSuggestion >= 0) {
+    e.preventDefault();
+    const channel = searchSuggestions[activeSearchSuggestion];
+    hideSearchSuggestions();
+    els.searchInput.blur();
+    playChannel(channel);
+    return;
+  }
   if (e.key === 'Enter' && els.searchInput.value.trim()) {
     e.preventDefault();
     const term = els.searchInput.value.trim();
@@ -1017,6 +1151,11 @@ els.clearSearchBtn.onclick = () => {
 };
 
 els.countrySearchInput.addEventListener('input', renderSidebarCountries);
+els.mobileFiltersToggle.onclick = () => {
+  const isExpanded = els.sidebar.classList.toggle('filters-open');
+  els.mobileFiltersToggle.setAttribute('aria-expanded', String(isExpanded));
+  els.mobileFiltersToggle.querySelector('.mobile-filters-toggle-state').textContent = isExpanded ? 'Hide' : 'Show';
+};
 els.clearCountriesBtn.onclick = () => {
   state.selectedCountries.clear();
   renderSidebarCountries();

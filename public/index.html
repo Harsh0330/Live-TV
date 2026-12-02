@@ -32,9 +32,14 @@
             id="searchInput"
             placeholder="Search channels (press Enter or , to add multiple)..."
             autocomplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="searchSuggestions"
           />
           <button id="clearSearchBtn" class="icon-btn hidden" title="Clear search">✕</button>
         </div>
+        <div id="searchSuggestions" class="search-suggestions hidden" role="listbox" aria-label="Channel suggestions"></div>
       </div>
 
       <div class="topbar-actions">
@@ -51,55 +56,61 @@
     <div class="workspace">
       <!-- Left Sidebar: Multi-Country & Category Filters -->
       <aside class="sidebar" id="sidebar">
-        <div class="sidebar-section">
-          <div class="section-header">
-            <h2>🌍 Countries</h2>
-            <button id="clearCountriesBtn" class="link-btn">Clear</button>
+        <button id="mobileFiltersToggle" class="mobile-filters-toggle" type="button" aria-expanded="false" aria-controls="sidebarContent">
+          <span>⚙️ Filters, categories &amp; watchlists</span>
+          <span class="mobile-filters-toggle-state">Show</span>
+        </button>
+        <div class="sidebar-content" id="sidebarContent">
+          <div class="sidebar-section">
+            <div class="section-header">
+              <h2>🌍 Countries</h2>
+              <button id="clearCountriesBtn" class="link-btn">Clear</button>
+            </div>
+            <div class="quick-pills" id="popularCountries"></div>
+            <input
+              type="text"
+              id="countrySearchInput"
+              class="mini-input"
+              placeholder="Filter countries..."
+            />
+            <div class="country-list" id="countryList"></div>
           </div>
-          <div class="quick-pills" id="popularCountries"></div>
-          <input
-            type="text"
-            id="countrySearchInput"
-            class="mini-input"
-            placeholder="Filter countries..."
-          />
-          <div class="country-list" id="countryList"></div>
-        </div>
 
-        <div class="sidebar-section">
-          <div class="section-header">
-            <h2>🏷 Categories</h2>
-            <button id="clearGroupsBtn" class="link-btn">Clear</button>
+          <div class="sidebar-section">
+            <div class="section-header">
+              <h2>🏷 Categories</h2>
+              <button id="clearGroupsBtn" class="link-btn">Clear</button>
+            </div>
+            <div class="group-list" id="groupList"></div>
           </div>
-          <div class="group-list" id="groupList"></div>
-        </div>
 
-        <div class="sidebar-section compact-row">
-          <button id="scanLiveBtn" class="btn btn-sm btn-secondary" title="Probe visible channels to see which are live right now">🩺 Scan Visible Live</button>
-          <label class="toggle-label">
-            <input type="checkbox" id="liveOnlyCheckbox" />
-            <span>✅ Verified live only</span>
-          </label>
-          <label class="toggle-label">
-            <input type="checkbox" id="multiServerCheckbox" />
-            <span>⚡ Multi-server only (2+)</span>
-          </label>
-          <label class="toggle-label">
-            <input type="checkbox" id="hasLogoCheckbox" />
-            <span>Only channels with logos</span>
-          </label>
-          <label class="toggle-label">
-            <input type="checkbox" id="favoritesOnlyCheckbox" />
-            <span>Favorites only (<span id="favCountBadge">0</span>)</span>
-          </label>
-        </div>
-
-        <div class="sidebar-section">
-          <div class="section-header">
-            <h2>📁 Watchlists</h2>
-            <button id="newCollectionBtn" class="link-btn">+ New</button>
+          <div class="sidebar-section compact-row">
+            <button id="scanLiveBtn" class="btn btn-sm btn-secondary" title="Probe visible channels to see which are live right now">🩺 Scan Visible Live</button>
+            <label class="toggle-label">
+              <input type="checkbox" id="liveOnlyCheckbox" />
+              <span>✅ Verified live only</span>
+            </label>
+            <label class="toggle-label">
+              <input type="checkbox" id="multiServerCheckbox" />
+              <span>⚡ Multi-server only (2+)</span>
+            </label>
+            <label class="toggle-label">
+              <input type="checkbox" id="hasLogoCheckbox" />
+              <span>Only channels with logos</span>
+            </label>
+            <label class="toggle-label">
+              <input type="checkbox" id="favoritesOnlyCheckbox" />
+              <span>Favorites only (<span id="favCountBadge">0</span>)</span>
+            </label>
           </div>
-          <div class="quick-pills" id="collectionsList"></div>
+
+          <div class="sidebar-section">
+            <div class="section-header">
+              <h2>📁 Watchlists</h2>
+              <button id="newCollectionBtn" class="link-btn">+ New</button>
+            </div>
+            <div class="quick-pills" id="collectionsList"></div>
+          </div>
         </div>
       </aside>
 

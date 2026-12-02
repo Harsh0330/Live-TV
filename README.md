@@ -7,7 +7,7 @@ StreamPulse is a browser-based live TV directory and player. It combines public 
 ## ✨ What it can do
 
 - 🌍 Browse channels from multiple countries and categories.
-- 🔎 Search by channel name, country, or category, including multiple search terms.
+- 🔎 Search by channel name, country, or category, including multiple search terms, with predictive channel suggestions and keyboard selection.
 - ▶️ Play supported HLS and other browser-compatible streams, with automatic proxy and backup-server options.
 - 🔗 Share a channel link. Selecting a channel updates the page to `/?channel=<channel-id>`; opening that link loads the channel in the player.
 - ❤️ Save favorites, make watchlists, and revisit recently played channels in this browser.
@@ -16,6 +16,7 @@ StreamPulse is a browser-based live TV directory and player. It combines public 
 - 📝 Use available embedded captions, browser speech recognition, or the optional AI subtitle workflow in the player.
 - 📡 Export playlists and use the LAN relay with compatible players on your local network.
 - 📱 Install the site as a PWA on supported browsers.
+- 📐 On smaller screens, collapse filters on demand; phones show a shorter channel page before the player, and selecting a channel scrolls to playback.
 
 Features and playback availability depend on the browser, device, and third-party stream.
 
