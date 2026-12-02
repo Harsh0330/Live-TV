@@ -185,7 +185,14 @@ function destroyMainHls() {
   els.audioTrackSelect.classList.add('hidden');
 }
 
-function populateHlsTracks(hls) {
+function shouldPreferHindiAudio(ch) {
+  if (!ch) return false;
+  if (/\benglish\b/i.test(ch.name || '')) return false;
+  if (/\bhindi\b/i.test(ch.name || '')) return true;
+  return ch.countryCode === 'IN';
+}
+
+function populateHlsTracks(hls, ch = null) {
   if (hls.levels && hls.levels.length > 1) {
     els.qualitySelect.innerHTML = '<option value="-1">Quality: Auto</option>';
     hls.levels.forEach((lvl, idx) => {
@@ -210,7 +217,7 @@ function populateHlsTracks(hls) {
       if (idx === hls.audioTrack) opt.selected = true;
       els.audioTrackSelect.appendChild(opt);
     });
-    if (state.hindiDubEnabled && hindiIdx !== -1 && hls.audioTrack !== hindiIdx) {
+    if ((state.hindiDubEnabled || shouldPreferHindiAudio(ch)) && hindiIdx !== -1 && hls.audioTrack !== hindiIdx) {
       hls.audioTrack = hindiIdx;
       els.audioTrackSelect.value = String(hindiIdx);
     }
@@ -242,9 +249,11 @@ function attachStream(videoEl, ch, mode, onFail, isMainPlayer = false, onManifes
               }
             }
           });
-          if (ch.clearKeys) {
-            player.configure({ drm: { clearKeys: ch.clearKeys } });
-          }
+          const shakaCfg = {};
+          if (ch.clearKeys) shakaCfg.drm = { clearKeys: ch.clearKeys };
+          if (shouldPreferHindiAudio(ch)) shakaCfg.preferredAudioLanguage = 'hi';
+          if (Object.keys(shakaCfg).length > 0) player.configure(shakaCfg);
+
           await player.load(buildProxyUrl(ch));
           if (isMainPlayer && state.shakaInstance !== player) return;
           if (onManifestReady) onManifestReady();
@@ -263,12 +272,21 @@ function attachStream(videoEl, ch, mode, onFail, isMainPlayer = false, onManifes
               els.qualitySelect.classList.remove('hidden');
             }
             const langs = player.getAudioLanguages();
+            let activeLang = tracks.find((t) => t.active)?.language || langs[0] || '';
+            if (shouldPreferHindiAudio(ch)) {
+              const hiLang = langs.find((l) => /^(hi|hin|hindi)/i.test(l));
+              if (hiLang && activeLang !== hiLang) {
+                player.selectAudioLanguage(hiLang);
+                activeLang = hiLang;
+              }
+            }
             if (langs.length > 1) {
               els.audioTrackSelect.innerHTML = '';
               langs.forEach((l) => {
                 const opt = document.createElement('option');
                 opt.value = l;
                 opt.textContent = `🔊 ${l.toUpperCase()}`;
+                if (l === activeLang) opt.selected = true;
                 els.audioTrackSelect.appendChild(opt);
               });
               els.audioTrackSelect.classList.remove('hidden');
@@ -304,14 +322,14 @@ function attachStream(videoEl, ch, mode, onFail, isMainPlayer = false, onManifes
     hls.attachMedia(videoEl);
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
       if (onManifestReady) onManifestReady();
-      if (isMainPlayer) populateHlsTracks(hls);
+      if (isMainPlayer) populateHlsTracks(hls, ch);
       videoEl.play().catch(() => {});
     });
     hls.on(Hls.Events.FRAG_LOADED, () => {
       if (onManifestReady) onManifestReady();
     });
     hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
-      if (isMainPlayer) populateHlsTracks(hls);
+      if (isMainPlayer) populateHlsTracks(hls, ch);
     });
     if (isMainPlayer) {
       hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_, data) => {
@@ -527,6 +545,9 @@ function playServerAt(ch, serverIdx, sessionId, probeLatencyMs = null, zapOnFail
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: srv.url, latencyMs: probeLatencyMs || 200 }),
     }).catch(() => {});
+    if (state.hindiDubEnabled) {
+      trySelectNativeHindiTrack();
+    }
     updateStreamStats();
   };
 
@@ -940,7 +961,7 @@ function selectSearchSuggestion(channel) {
   playChannel(channel);
 }
 
-const POPULAR_CODES = ['IN', 'US', 'GB', 'BD', 'CA', 'AE', 'DE', 'JP'];
+const POPULAR_CODES = ['IN', 'US', 'GB', 'CA', 'AU'];
 
 function toggleCountry(code) {
   if (state.selectedCountries.has(code)) state.selectedCountries.delete(code);
@@ -1904,8 +1925,23 @@ function ensureDubWorker() {
       translateAndDubToHindi(msg.text);
     }
   };
-  dubWorker.postMessage({ type: 'init', modelId: 'onnx-community/whisper-tiny' });
+  dubWorker.postMessage({ type: 'init', modelId: 'onnx-community/whisper-base' });
   return dubWorker;
+}
+
+function downsampleDubTo16k(float32, inputRate) {
+  if (inputRate === 16000) return float32;
+  const ratio = inputRate / 16000;
+  const outLen = Math.floor(float32.length / ratio);
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const start = Math.floor(i * ratio);
+    const end = Math.min(float32.length, Math.floor((i + 1) * ratio));
+    let sum = 0;
+    for (let j = start; j < end; j++) sum += float32[j];
+    out[i] = end > start ? sum / (end - start) : float32[start];
+  }
+  return out;
 }
 
 function startStreamAudioCapture() {
@@ -1920,7 +1956,8 @@ function startStreamAudioCapture() {
     if (!audioTracks || audioTracks.length === 0) return false;
 
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    dubAudioCtx = new AudioCtx({ sampleRate: 16000 });
+    dubAudioCtx = new AudioCtx();
+    if (dubAudioCtx.state === 'suspended') dubAudioCtx.resume().catch(() => {});
     dubSourceNode = dubAudioCtx.createMediaStreamSource(new MediaStream(audioTracks));
     dubProcessor = dubAudioCtx.createScriptProcessor(4096, 1, 1);
 
@@ -1931,7 +1968,7 @@ function startStreamAudioCapture() {
     dubProcessor.onaudioprocess = (ev) => {
       if (!state.hindiDubEnabled) return;
       if (Date.now() - dubLastEmbeddedCueAt < 6000) return; // Embedded captions active
-      const input = ev.inputBuffer.getChannelData(0);
+      const input = downsampleDubTo16k(ev.inputBuffer.getChannelData(0), dubAudioCtx.sampleRate);
       const next = new Float32Array(buffer.length + input.length);
       next.set(buffer);
       next.set(input, buffer.length);
@@ -1950,7 +1987,7 @@ function startStreamAudioCapture() {
             audio: chunk,
             language: 'auto',
             translate: false,
-            modelId: 'onnx-community/whisper-tiny',
+            modelId: 'onnx-community/whisper-base',
           });
         }
       }

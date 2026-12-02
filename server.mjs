@@ -758,17 +758,23 @@ function parseM3U(text, sourceId, sourceName, priority, defaultCountry = '') {
   return list;
 }
 
-const NON_HINDI_ENG_REGIONAL_RE = /\b(tamil|telugu|malayalam|kannada|bengali|bangla|marathi|punjabi|gujarati|odia|oriya|assamese|urdu|nepali|sinhala|kashmiri|konkani|manipuri|maithili|santali|bhojpuri|sindhi|tulu)\b/i;
+const NON_HINDI_ENG_REGIONAL_RE = /\b(tamil|telugu|malayalam|kannada|bengali|bangla|marathi|punjabi|gujarati|odia|oriya|assamese|urdu|nepali|sinhala|kashmiri|konkani|manipuri|maithili|santali|bhojpuri|sindhi|tulu|spanish|español|espanol|french|français|francais|arabic|german|deutsch|italian|italiano|portuguese|português|russian|chinese|mandarin|cantonese|japanese|korean|turkish|türkçe|polish|polski|dutch|nederlands|swedish|norwegian|danish|finnish|greek|thai|vietnamese|indonesian|malay|persian|farsi|hebrew|ukrainian|romanian|hungarian|czech)\b/i;
+const NON_LATIN_OR_DEVANAGARI_RE = /[\u0600-\u06FF\u0400-\u04FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0E00-\u0E7F\u0980-\u0DFF\u0590-\u05FF\u0370-\u03FF]/;
+const ENGLISH_COUNTRIES = new Set(['US', 'GB', 'CA', 'AU', 'NZ', 'IE']);
+const ALLOWED_COUNTRIES = new Set(['IN', 'US', 'GB', 'CA', 'AU', 'NZ', 'IE', 'INTL']);
 
 function isHindiOrEnglishChannel(item) {
-  if (item.sourceId === 'wizakor-hin' || item.sourceId === 'iptv-org-hin' || item.sourceId === 'iptv-org-eng') {
+  if (item.sourceId === 'wizakor-hin' || item.sourceId === 'iptv-org-hin') {
     return true;
   }
-  if (item.countryCode !== 'IN') return false;
+  if (!ALLOWED_COUNTRIES.has(item.countryCode)) return false;
+  if (NON_LATIN_OR_DEVANAGARI_RE.test(item.name || '')) return false;
   const hay = `${item.name} ${item.group} ${item.tvgId}`;
-  if (/\b(hindi|english)\b/i.test(hay)) return true;
   if (NON_HINDI_ENG_REGIONAL_RE.test(hay)) return false;
-  return true;
+  if (item.sourceId === 'iptv-org-eng') return true;
+  if (/\b(hindi|english)\b/i.test(hay)) return true;
+  if (item.countryCode === 'IN' || ENGLISH_COUNTRIES.has(item.countryCode)) return true;
+  return false;
 }
 
 function rebuildAggregates() {
@@ -778,6 +784,7 @@ function rebuildAggregates() {
   for (const src of enabledSources) {
     const items = channelsBySource.get(src.id) || [];
     for (const item of items) {
+      if (!isHindiOrEnglishChannel(item)) continue;
       const normName = normalizeChannelName(item.name);
       if (!normName) continue;
       const mergeKey = `${normName}::${item.countryCode}`;
