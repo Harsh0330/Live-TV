@@ -1,0 +1,13 @@
+{
+  "name": "iptv-fast-player",
+  "version": "1.0.0",
+  "description": "Fast multi-country, multi-channel search & live IPTV web player with built-in HLS proxy",
+  "type": "module",
+  "main": "server.mjs",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

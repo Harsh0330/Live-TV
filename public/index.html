@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StreamPulse IPTV — Fast Multi-Country Live TV</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#3b82f6" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/shaka-player@4.12.6/dist/shaka-player.compiled.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">📺</div>
+        <div>
+          <h1>StreamPulse <span class="badge-live">LIVE</span></h1>
+          <p class="subtitle" id="statusText">Loading channels...</p>
+        </div>
+      </div>
+
+      <!-- Multi-Channel Search Bar -->
+      <div class="search-container">
+        <div class="search-box" id="searchBox">
+          <span class="search-icon">🔍</span>
+          <div class="search-chips" id="searchChips"></div>
+          <input
+            type="text"
+            id="searchInput"
+            placeholder="Search channels (press Enter or , to add multiple)..."
+            autocomplete="off"
+          />
+          <button id="clearSearchBtn" class="icon-btn hidden" title="Clear search">✕</button>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="lanRelayBtn" class="btn btn-secondary" title="Stream all channels to Smart TV, VLC, TiviMate, or Phone on your Wi-Fi">
+          📡 LAN Relay
+        </button>
+        <button id="multiViewToggleBtn" class="btn btn-secondary" title="Watch up to 4 selected channels side-by-side">
+          ⊞ Multi-View (<span id="selectedCountBadge">0</span>)
+        </button>
+        <button id="sourcesBtn" class="btn btn-primary" title="All sources auto-enabled & ranked by speed">⚡ Auto-Sources</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Left Sidebar: Multi-Country & Category Filters -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-section">
+          <div class="section-header">
+            <h2>🌍 Countries</h2>
+            <button id="clearCountriesBtn" class="link-btn">Clear</button>
+          </div>
+          <div class="quick-pills" id="popularCountries"></div>
+          <input
+            type="text"
+            id="countrySearchInput"
+            class="mini-input"
+            placeholder="Filter countries..."
+          />
+          <div class="country-list" id="countryList"></div>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="section-header">
+            <h2>🏷 Categories</h2>
+            <button id="clearGroupsBtn" class="link-btn">Clear</button>
+          </div>
+          <div class="group-list" id="groupList"></div>
+        </div>
+
+        <div class="sidebar-section compact-row">
+          <button id="scanLiveBtn" class="btn btn-sm btn-secondary" title="Probe visible channels to see which are live right now">🩺 Scan Visible Live</button>
+          <label class="toggle-label">
+            <input type="checkbox" id="liveOnlyCheckbox" />
+            <span>✅ Verified live only</span>
+          </label>
+          <label class="toggle-label">
+            <input type="checkbox" id="multiServerCheckbox" />
+            <span>⚡ Multi-server only (2+)</span>
+          </label>
+          <label class="toggle-label">
+            <input type="checkbox" id="hasLogoCheckbox" />
+            <span>Only channels with logos</span>
+          </label>
+          <label class="toggle-label">
+            <input type="checkbox" id="favoritesOnlyCheckbox" />
+            <span>Favorites only (<span id="favCountBadge">0</span>)</span>
+          </label>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="section-header">
+            <h2>📁 Watchlists</h2>
+            <button id="newCollectionBtn" class="link-btn">+ New</button>
+          </div>
+          <div class="quick-pills" id="collectionsList"></div>
+        </div>
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main-area">
+        <!-- Player Dock -->
+        <section class="player-dock" id="playerDock">
+          <!-- Single Player View -->
+          <div id="singlePlayerWrap" class="single-player-wrap">
+            <div class="video-stage">
+              <video id="mainVideo" controls autoplay playsinline crossorigin="anonymous"></video>
+              <div class="tv-osd hidden" id="tvOsd"></div>
+              <div class="subtitle-overlay hidden" id="subtitleOverlay"></div>
+              <div class="player-placeholder" id="playerPlaceholder">
+                <div class="placeholder-inner">
+                  <span class="big-play">▶</span>
+                  <h3>Select any channel below to start watching</h3>
+                  <p>Supports multi-country filtering, multi-channel search, and built-in CORS proxy</p>
+                </div>
+              </div>
+              <div class="player-overlay-status hidden" id="playerStatusOverlay"></div>
+            </div>
+
+            <div class="now-playing-bar">
+              <div class="np-left">
+                <img id="npLogo" class="np-logo hidden" alt="" />
+                <div>
+                  <div class="np-title" id="npTitle">No channel selected</div>
+                  <div class="np-meta" id="npMeta">Pick a channel from the grid • Shortcuts: / Search, ↑↓ Zap, M Mute, F Fullscreen</div>
+                </div>
+              </div>
+              <div class="np-controls">
+                <button id="prevChBtn" class="btn btn-sm btn-secondary" title="Previous channel (↑)">⏮</button>
+                <button id="nextChBtn" class="btn btn-sm btn-secondary" title="Next channel (↓)">⏭</button>
+                <select id="serverSelect" class="select-sm hidden" title="Switch stream server"></select>
+                <button id="nextServerBtn" class="btn btn-sm btn-secondary hidden" title="Switch to next backup server">⚡ Next Srv</button>
+                <select id="qualitySelect" class="select-sm hidden" title="Video Resolution"></select>
+                <select id="audioTrackSelect" class="select-sm hidden" title="Audio Language Track"></select>
+                <select id="proxyModeSelect" class="select-sm" title="Stream connection mode">
+                  <option value="auto">Proxy: Auto</option>
+                  <option value="proxy">Proxy: Always</option>
+                  <option value="direct">Proxy: Direct</option>
+                </select>
+                <select id="subtitleModeSelect" class="select-sm" title="Auto-Subtitle Generator Mode">
+                  <option value="off">CC: Off</option>
+                  <option value="whisper">CC: AI Audio (Auto)</option>
+                  <option value="speech">CC: Browser Speech</option>
+                  <option value="hls">CC: Stream Embedded</option>
+                </select>
+                <select id="subtitleLangSelect" class="select-sm hidden" title="Subtitle Language">
+                  <option value="auto">Lang: Auto</option>
+                  <option value="english">English</option>
+                  <option value="hindi">Hindi</option>
+                  <option value="spanish">Spanish</option>
+                  <option value="french">French</option>
+                  <option value="arabic">Arabic</option>
+                  <option value="japanese">Japanese</option>
+                  <option value="german">German</option>
+                </select>
+                <label class="toggle-label hidden" id="translateSubWrap" title="Translate live subtitles into English">
+                  <input type="checkbox" id="translateSubCheckbox" />
+                  <span>→ EN</span>
+                </label>
+                <label class="toggle-label hidden" id="aiDubWrap" title="Speak translated/live subtitles aloud & duck original audio">
+                  <input type="checkbox" id="aiDubCheckbox" />
+                  <span>🔊 AI Dub</span>
+                </label>
+                <select id="subtitleModelSelect" class="select-sm hidden" title="Whisper AI Accuracy">
+                  <option value="onnx-community/whisper-base">AI: Accurate (Base)</option>
+                  <option value="onnx-community/whisper-tiny">AI: Fast (Tiny)</option>
+                </select>
+                <button id="transcriptToggleBtn" class="btn btn-sm btn-secondary" title="Open Subtitle Generator & Transcript">📝 Subtitles</button>
+                <button id="recordBtn" class="btn btn-sm btn-secondary" disabled title="Record live clip (.webm)">⏺ Rec</button>
+                <button id="pipBtn" class="btn btn-sm btn-secondary" disabled title="Picture-in-Picture">🗔 PiP</button>
+                <button id="theaterBtn" class="btn btn-sm btn-secondary" title="Toggle Theater Mode">⛶ Theater</button>
+                <select id="sleepTimerSelect" class="select-sm" title="Auto-pause Sleep Timer">
+                  <option value="0">⏱ Sleep: Off</option>
+                  <option value="15">⏱ Sleep: 15m</option>
+                  <option value="30">⏱ Sleep: 30m</option>
+                  <option value="60">⏱ Sleep: 60m</option>
+                </select>
+                <button id="copyUrlBtn" class="btn btn-sm btn-secondary" disabled>📋 Copy</button>
+                <button id="copyChannelLinkBtn" class="btn btn-sm btn-secondary" disabled title="Copy a link that opens this channel">🔗 Share</button>
+                <button id="exportM3uBtn" class="btn btn-sm btn-secondary" title="Download selected channels as M3U">⬇ M3U</button>
+              </div>
+            </div>
+
+            <!-- Subtitle Generator & Transcript Panel -->
+            <div id="transcriptPanel" class="transcript-panel hidden">
+              <div class="transcript-header">
+                <div class="transcript-title">
+                  <span>📝 Live Subtitle Generator &amp; Transcript</span>
+                  <span id="subtitleStatusBadge" class="count-badge">Idle</span>
+                </div>
+                <div class="transcript-actions">
+                  <label class="btn btn-sm btn-secondary" style="cursor:pointer">
+                    📂 Load SRT/VTT
+                    <input type="file" id="uploadSubtitleInput" accept=".srt,.vtt" class="hidden" />
+                  </label>
+                  <button id="exportSrtBtn" class="btn btn-sm btn-primary">⬇ .SRT</button>
+                  <button id="exportVttBtn" class="btn btn-sm btn-secondary">⬇ .VTT</button>
+                  <button id="clearSubtitlesBtn" class="btn btn-sm btn-secondary">🗑 Clear</button>
+                </div>
+              </div>
+              <div id="transcriptList" class="transcript-list">
+                <div class="muted">Enable <b>CC: AI Audio (Auto)</b> or load an <code>.srt</code> / <code>.vtt</code> file to generate live subtitles and timestamps.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Multi-View 2x2 Grid -->
+          <div id="multiViewWrap" class="multiview-wrap hidden">
+            <div class="multiview-header">
+              <span>⊞ Multi-View Mode (up to 4 selected channels)</span>
+              <button id="exitMultiViewBtn" class="btn btn-sm btn-secondary">Back to Single Player</button>
+            </div>
+            <div class="multiview-grid" id="multiViewGrid"></div>
+          </div>
+        </section>
+
+        <!-- Recent History Rail -->
+        <div id="recentHistoryWrap" class="recent-history hidden">
+          <span class="recent-label">🕒 Recent:</span>
+          <div id="recentHistoryList" class="recent-list"></div>
+        </div>
+
+        <!-- Quick Presets Bar -->
+        <div class="presets-bar" id="presetsBar">
+          <button class="preset-btn active" data-preset="all">🌐 All Live</button>
+          <button class="preset-btn" data-preset="india">🇮🇳 India &amp; Hindi</button>
+          <button class="preset-btn" data-preset="hindi-kids-doc">🦁 Hindi Kids &amp; Discovery</button>
+          <button class="preset-btn" data-preset="kids">🧸 Kids &amp; Cartoons</button>
+          <button class="preset-btn" data-preset="news">📰 News</button>
+          <button class="preset-btn" data-preset="sports">⚽ Sports</button>
+          <button class="preset-btn" data-preset="movies">🎬 Movies</button>
+          <button class="preset-btn" data-preset="music">🎵 Music</button>
+        </div>
+
+        <!-- Active Filter Bar -->
+        <div class="active-filters-bar">
+          <div class="active-chips" id="activeFilterChips"></div>
+          <div class="results-info" id="resultsInfo">0 channels</div>
+        </div>
+
+        <!-- Channel Grid -->
+        <section class="channel-grid" id="channelGrid"></section>
+
+        <div class="load-more-wrap">
+          <button id="loadMoreBtn" class="btn btn-secondary hidden">Load More Channels</button>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- LAN Relay Modal -->
+  <div class="modal-backdrop hidden" id="lanModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>📡 Local LAN IPTV Relay</h3>
+        <button id="closeLanBtn" class="icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">
+          Use your PC as a home IPTV server. Paste either URL below into <b>VLC</b>, <b>TiviMate</b>, <b>Kodi</b>, <b>IPTV Smarters</b>, or any <b>Smart TV / Phone</b> on the same Wi-Fi network:
+        </p>
+        <div class="add-source-form" style="border-top:none; padding-top:0">
+          <label class="muted"><b>All Channels LAN Playlist:</b></label>
+          <div style="display:flex; gap:8px">
+            <input type="text" id="lanAllUrlInput" readonly style="flex:1" />
+            <button id="copyLanAllBtn" class="btn btn-sm btn-primary">Copy</button>
+          </div>
+          <label class="muted" style="margin-top:6px"><b>India &amp; Hindi LAN Playlist:</b></label>
+          <div style="display:flex; gap:8px">
+            <input type="text" id="lanIndiaUrlInput" readonly style="flex:1" />
+            <button id="copyLanIndiaBtn" class="btn btn-sm btn-primary">Copy</button>
+          </div>
+        </div>
+        <p class="muted">Tip: All proxied headers, cookies, and fast server routing work automatically through this relay.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sources Modal -->
+  <div class="modal-backdrop hidden" id="sourcesModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>📡 IPTV Playlist Sources</h3>
+        <button id="closeSourcesBtn" class="icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Enable built-in repositories or add any raw <code>.m3u</code> / <code>.m3u8</code> URL from <code>awesome-iptv</code> or GitHub.</p>
+        <div id="sourcesList" class="sources-list"></div>
+
+        <form id="addSourceForm" class="add-source-form">
+          <h4>Add Custom M3U Source</h4>
+          <input type="text" id="customSourceName" placeholder="Source name (e.g. Sports M3U)" required />
+          <input type="url" id="customSourceUrl" placeholder="https://.../playlist.m3u" required />
+          <button type="submit" class="btn btn-primary">+ Add & Load</button>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button id="refreshCacheBtn" class="btn btn-secondary">🔄 Force Refresh All</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

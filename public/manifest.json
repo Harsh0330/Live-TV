@@ -1,0 +1,9 @@
+{
+  "name": "StreamPulse IPTV",
+  "short_name": "StreamPulse",
+  "description": "Fast multi-country live IPTV player with auto-failover, DASH ClearKey, EPG, and AI subtitles",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0f17",
+  "theme_color": "#3b82f6"
+}
